@@ -43,6 +43,8 @@ final class Library {
     /// Asked with true only when a first key may be made.
     private let findKey: KeySource
     private let files = FileManager.default
+    /// Meetings this app is recording itself. Only used on the queue.
+    private var recording = Set<UUID>()
 
     static var standardFolder: URL {
         VoiceBook.standardFile.deletingLastPathComponent().appendingPathComponent("Meetings", isDirectory: true)
@@ -92,7 +94,10 @@ final class Library {
     /// 30 seconds of 16 bit sound at 16 kHz.
     static let partLength = 30 * 16000
 
-    func savePart(_ sound: Data, _ id: UUID, _ index: Int) throws { try write(sound, id, String(format: "part-%05d", index)) }
+    func savePart(_ sound: Data, _ id: UUID, _ index: Int) throws {
+        recording.insert(id)
+        try write(sound, id, String(format: "part-%05d", index))
+    }
 
     private func parts(_ id: UUID) -> [String] {
         ((try? files.contentsOfDirectory(atPath: folder.path)) ?? [])
@@ -100,12 +105,13 @@ final class Library {
     }
 
     /// Put together the sound of meetings that ended with a crash or a power
-    /// cut. Only called at launch, when no meeting is being recorded.
+    /// cut. An unanswered keychain question can delay this until a new meeting
+    /// is being recorded. That one is left alone.
     func recover() throws -> Int {
         let names = (try? files.contentsOfDirectory(atPath: folder.path)) ?? []
         let left = Set(names.filter { $0.contains(".part-") }.compactMap { UUID(uuidString: String($0.prefix(36))) })
         var recovered = 0
-        for id in left {
+        for id in left where !recording.contains(id) {
             let parts = parts(id)
             if hasAudio(id) {
                 for part in parts { try? files.removeItem(at: file(id, part)) }

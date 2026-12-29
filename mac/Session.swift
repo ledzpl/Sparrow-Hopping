@@ -87,6 +87,8 @@ final class Session: ObservableObject {
     private var aliases: [String: String]?
     private var savedParts = 0
     @Published private(set) var lowSpace = false
+    /// Pieces of this meeting that could not be written yet. The recording still has them.
+    @Published private(set) var missingParts = Set<Int>()
     @Published var recovered = ""
     static var restartDelay = 2.0
     /// Recording ended without being asked to. Someone has to notice.
@@ -203,6 +205,7 @@ final class Session: ObservableObject {
         aliases = nil
         savedParts = 0
         lowSpace = false
+        missingParts = []
         recordingSaved = false
         progress = 0
         copied = false
@@ -684,16 +687,24 @@ final class Session: ObservableObject {
     func keepParts() {
         guard let library, let recording, phase == .live else { return }
         let size = Library.partLength
-        while recording.samples >= (savedParts + 1) * size {
-            let index = savedParts, id = meetingID
-            savedParts += 1
-            lowSpace = Self.freeSpace < 1_000_000_000
-            if index == 0 && keeping == .none { keep(audio: false) }
-            library.queue.async {
+        let id = meetingID, first = savedParts
+        while recording.samples >= (savedParts + 1) * size { savedParts += 1 }
+        guard savedParts > first else { return }
+        lowSpace = Self.freeSpace < 1_000_000_000
+        if first == 0 && keeping == .none { keep(audio: false) }
+        // With each new piece, also try again what failed before.
+        for index in missingParts.sorted() + Array(first..<savedParts) {
+            library.queue.async { [weak self] in
+                var kept = false
                 do {
                     guard let raw = recording.raw(at: index * size, count: size) else { throw CocoaError(.fileReadCorruptFile) }
                     try library.savePart(raw, id, index)
+                    kept = true
                 } catch { Diagnostics.shared.note("piece \(index) not kept: \(type(of: error))") }
+                DispatchQueue.main.async {
+                    guard let self, self.meetingID == id, self.missingParts.contains(index) == kept else { return }
+                    if kept { self.missingParts.remove(index) } else { self.missingParts.insert(index) }
+                }
             }
         }
     }
@@ -721,9 +732,9 @@ final class Session: ObservableObject {
                 }
             } catch { Diagnostics.shared.note("recovery failed: \(type(of: error))") }
         }
-        language = SpeechLanguage.saved()
         let count = library.count
         DispatchQueue.main.async {
+            self.language = SpeechLanguage.saved()
             self.kept = count
             if self.phase == .idle {
                 if !problem.isEmpty { self.error = problem }

@@ -342,14 +342,40 @@ enum SessionTests {
         func names() -> [String] { try! files.contentsOfDirectory(atPath: folder.appendingPathComponent("a/Meetings").path) }
         precondition(names().filter { $0.contains(".part-") }.count == 3 && names().count == 4, "\(names())")
         let id = UUID(uuidString: String(names()[0].prefix(36)))!
+        // Recovery that comes late must not take a meeting that is still being recorded.
+        precondition(try! library.recover() == 0 && names().count == 4)
+        // The app that opens next has recorded nothing itself.
+        let next = Library(folder: folder.appendingPathComponent("a/Meetings")) { _ in key }
         // A piece in the middle is damaged. Later sound keeps its place.
         let middle = folder.appendingPathComponent("a/Meetings/\(id.uuidString).part-00001")
         try Data("broken".utf8).write(to: middle)
         precondition(try! Library(folder: folder.appendingPathComponent("a/Meetings")) { _ in other }.recover() == 0)
         precondition(names().count == 4, "Another key must not delete anything")
-        precondition(try! library.recover() == 1 && names().count == 2)
+        precondition(try! next.recover() == 1 && names().count == 2)
         precondition(abs(try! AVAudioPlayer(data: library.audio(id)).duration - 90) < 0.3)
-        precondition(try! library.list()[0].record?.length == 90000 && library.recover() == 0)
+        precondition(try! library.list()[0].record?.length == 90000 && next.recover() == 0)
+
+        // A piece that could not be written is shown, and written with the next one.
+        var refuse = true
+        let shaky = Library(folder: folder.appendingPathComponent("d")) { _ in refuse ? nil : key }
+        let failing = Session(Runtime(home: folder), library: shaky), sound = Recording()!
+        failing.phase = .live
+        failing.keep(sound, since: Date())
+        sound.append(tone); failing.keepParts()
+        wait("a failed piece is reported") { failing.missingParts == [0] }
+        refuse = false
+        sound.append(tone); failing.keepParts()
+        wait("the piece is written later") { failing.missingParts.isEmpty }
+        shaky.queue.sync {}
+        precondition(try! files.contentsOfDirectory(atPath: folder.appendingPathComponent("d").path).filter { $0.contains(".part-") }.count == 2)
+
+        // At launch the screen only changes on the main thread.
+        var elsewhere = 0, published = 0
+        let watch = failing.$language.dropFirst().sink { _ in published += 1; if !Thread.isMainThread { elsewhere += 1 } }
+        failing.loadVoices { failing.prepareLibrary(from: nil, to: folder); return .waiting }
+        wait("library is ready") { published > 0 }
+        precondition(elsewhere == 0)
+        watch.cancel()
 
         // Files from before versions, and from a later version of the app.
         let old = #"{"id":"\#(id.uuidString)","started":0,"length":5,"meeting":{"rows":[{"start":0,"end":9,"speaker":"s1","text":"네."}],"names":{},"recognized":{}}}"#

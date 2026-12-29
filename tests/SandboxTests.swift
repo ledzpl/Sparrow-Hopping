@@ -56,11 +56,13 @@ enum SandboxTests {
         let key = try Keychain.key(create: true, service: service)
         defer { SecItemDelete([kSecClass: kSecClassGenericPassword, kSecAttrService: service] as CFDictionary) }
         precondition(try! key != nil && Keychain.key(create: false, service: service) == key)
-        let library = Library(folder: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)) { _ in key }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let library = Library(folder: folder) { _ in key }
         let id = UUID()
         try library.save(Record(id: id, started: Date(), length: 1, meeting: Meeting()))
         try library.savePart(Data(count: Library.partLength * 2), id, 0)
-        precondition(try! library.recover() == 1 && library.audio(id).count > 1000)
+        // As when the app opens again after a crash.
+        precondition(try! Library(folder: folder) { _ in key }.recover() == 1 && library.audio(id).count > 1000)
         print("Sandbox: no network for app and engine, 0.9 files read-only, keychain and encoding OK")
     }
 }
