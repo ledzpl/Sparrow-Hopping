@@ -244,8 +244,8 @@ final class Microphone {
             guard !pcm.isEmpty else { return }
             guard recording.append(pcm) else { throw MicError.full }
             let ms = recording.milliseconds
-            pcm.withUnsafeBytes { check.add($0.bindMemory(to: Float.self)) }
-            let check = check
+            pcm.withUnsafeBytes { self.check.add($0.bindMemory(to: Float.self)) }
+            let check = self.check
             DispatchQueue.main.async { self.onMeter(ms, level, check) }
         } catch { fail(error) }
     }
