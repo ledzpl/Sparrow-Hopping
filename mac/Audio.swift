@@ -19,43 +19,91 @@ enum MicError: LocalizedError {
 final class Resampler {
     static let mono = AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1)!
     private let converter: AVAudioConverter
-    /// Channels that have carried sound. Unused inputs would only make speech quieter.
-    private var heard = Set<Int>()
+    /// For each input: the energy of its background, how far it lately rose above
+    /// that, and its part of the mix.
+    private var background: [Float], voice: [Float], share: [Float]
+    private var heard = Set<Int>(), decided = false
+    /// An input in use reached full scale in the last buffer. A mix or a lower
+    /// sample rate no longer shows that.
+    private(set) var clipped = false
 
     init(_ format: AVAudioFormat) throws {
-        // The converter turns three or more channels into silence unless it knows
-        // where each one is placed. Those are mixed here first.
-        let many = format.channelCount > 2
-        guard format.sampleRate > 0, format.channelCount > 0, !many || format.commonFormat == .pcmFormatFloat32,
-              let source = many ? AVAudioFormat(standardFormatWithSampleRate: format.sampleRate, channels: 1) : format,
+        // Several inputs are mixed here first. The converter would average two, and turn
+        // three or more into silence unless it knows where each one is placed.
+        let count = Int(format.channelCount), mixes = count > 1 && format.commonFormat == .pcmFormatFloat32
+        guard format.sampleRate > 0, count > 0, mixes || count < 3,
+              let source = mixes ? AVAudioFormat(standardFormatWithSampleRate: format.sampleRate, channels: 1) : format,
               let converter = AVAudioConverter(from: source, to: Self.mono) else {
             throw MicError.noDevice
         }
         self.converter = converter
+        background = Array(repeating: .infinity, count: count)
+        voice = Array(repeating: 0, count: count)
+        share = Array(repeating: 1 / Float(count), count: count)
         converter.downmix = true
         converter.primeMethod = .none
         converter.sampleRateConverterQuality = AVAudioQuality.max.rawValue
     }
 
+    /// Each input counts by its energy above its own background, so the one nearest to
+    /// whoever speaks leads, and people talking at once are all heard. One that only
+    /// hisses or hums adds nothing. Taking just the loudest input would lose the
+    /// meeting to a humming cable.
     private func mix(_ source: AVAudioPCMBuffer) throws -> AVAudioPCMBuffer {
         guard let mono = AVAudioPCMBuffer(pcmFormat: converter.inputFormat, frameCapacity: max(1, source.frameLength)),
               let from = source.floatChannelData, let to = mono.floatChannelData?.pointee else { throw MicError.convert }
         mono.frameLength = source.frameLength
+        guard source.frameLength > 0 else { return mono }
         let n = vDSP_Length(source.frameLength), step = vDSP_Stride(source.stride)
-        vDSP_vclr(to, 1, n)
-        for channel in 0..<Int(source.format.channelCount) {
-            var peak: Float = 0
-            vDSP_maxmgv(from[channel], step, &peak, n)
-            if peak > 0.0003 { heard.insert(channel) }
-            if heard.contains(channel) { vDSP_vadd(from[channel], step, to, 1, to, 1, n) }
+        let seconds = Float(Double(source.frameLength) / source.format.sampleRate)
+        for channel in share.indices {
+            var energy: Float = 0
+            vDSP_measqv(from[channel], step, &energy, n)
+            // Fades within half a second: gaps between words change little, and the next
+            // person is soon at full level.
+            voice[channel] *= exp(-seconds / 0.2)
+            // Below -80 dB nothing is connected, or the device has not started yet.
+            guard energy.isFinite, energy > 1e-8 else { continue }
+            heard.insert(channel)
+            // Follows a quieter background at once, and a louder one by 3 dB a second.
+            background[channel] = min(energy, background[channel] * pow(2, seconds))
+            voice[channel] = max(voice[channel], energy - 2 * background[channel])
         }
-        var share = 1 / Float(max(1, heard.count))
-        vDSP_vsmul(to, 1, &share, to, 1, n)
+        var parts = voice
+        if parts.max()! > 1e-8 { decided = true } else {
+            // A pause changes nothing. Before anyone has spoken, all inputs with sound are equal.
+            parts = decided || heard.isEmpty ? share : share.indices.map { heard.contains($0) ? 1 : 0 }
+        }
+        let total = parts.reduce(0, +)
+        vDSP_vclr(to, 1, n)
+        for channel in share.indices {
+            var start = share[channel]
+            share[channel] = parts[channel] / total
+            var slope = (share[channel] - start) / Float(n)
+            vDSP_vrampmuladd(from[channel], step, &start, &slope, to, 1, n)
+        }
         return mono
     }
 
+    /// As long as three samples at 16 kHz, so a single peak does not count.
+    private func reachesFullScale(_ source: AVAudioPCMBuffer) -> Bool {
+        guard let from = source.floatChannelData else { return false }
+        let step = source.stride, count = Int(source.frameLength)
+        let enough = Int((source.format.sampleRate * 3 / 16000).rounded(.up))
+        return share.indices.contains { channel in
+            var peak: Float = 0
+            vDSP_maxmgv(from[channel], step, &peak, vDSP_Length(count))
+            // Loud pieces are rare. Only those are worth counting.
+            guard peak >= 0.985, share[channel] > 0.02 else { return false }
+            var full = 0
+            for i in 0..<count where abs(from[channel][i * step]) >= 0.985 { full += 1 }
+            return full >= enough
+        }
+    }
+
     func convert(_ original: AVAudioPCMBuffer?) throws -> (Data, Double) {
-        let source = try original.map { $0.format.channelCount > 2 ? try mix($0) : $0 }
+        let source = try original.map { $0.format.channelCount > converter.inputFormat.channelCount ? try mix($0) : $0 }
+        clipped = original.map(reachesFullScale) ?? false
         let frames = source.map { ceil(Double($0.frameLength) * 16000 / $0.format.sampleRate) } ?? 0
         guard let buffer = AVAudioPCMBuffer(pcmFormat: Self.mono, frameCapacity: UInt32(frames) + 512)
         else { throw MicError.convert }
@@ -234,7 +282,7 @@ final class Microphone {
         DispatchQueue.main.async {
             guard !self.failed, !self.stopped else { return }
             self.failed = true
-            Diagnostics.shared.note("microphone stopped: \((error as? MicError).map { "\($0)" } ?? "\((error as NSError).domain) \((error as NSError).code)")")
+            Diagnostics.shared.note("microphone stopped: \(Diagnostics.reason(error))")
             self.onError(error.localizedDescription)
         }
     }
@@ -254,7 +302,7 @@ final class Microphone {
             guard !pcm.isEmpty else { return }
             guard recording.append(pcm) else { throw MicError.full }
             let ms = recording.milliseconds
-            pcm.withUnsafeBytes { self.check.add($0.bindMemory(to: Float.self)) }
+            pcm.withUnsafeBytes { self.check.add($0.bindMemory(to: Float.self), clipped: converter.clipped) }
             let check = self.check
             DispatchQueue.main.async { self.onMeter(ms, level, check) }
         } catch { fail(error) }

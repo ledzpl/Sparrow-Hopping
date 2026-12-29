@@ -158,7 +158,7 @@ struct MeetingView: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(snapshot.rows.indices, id: \.self) { index in
                         let row = snapshot.rows[index]
-                        SpeechLine(row: row, name: snapshot.name(row.speaker),
+                        SpeechLine(row: row, number: snapshot.number(row.speaker), name: snapshot.name(row.speaker),
                                    continues: index > 0 && snapshot.rows[index - 1].speaker == row.speaker,
                                    marked: target == index || (session.phase == .live && follow && index == snapshot.rows.count - 1), heard: session.playingRow == index,
                                    size: readingSize, query: query,

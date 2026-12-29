@@ -165,6 +165,53 @@ enum SessionTests {
         precondition(done(), what)
     }
 
+    /// Live numbers are never reused. A finished meeting counts from 1, and nothing else changes.
+    @MainActor static func speakerNumbers(_ runtime: Runtime, _ folder: URL) throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let key = SymmetricKey(size: .bits256)
+        let library = Library(folder: folder) { _ in key }
+        func rows(_ ids: String...) -> [Speech] {
+            ids.enumerated().map { Speech(start: $0.offset * 1000, end: $0.offset * 1000 + 900, speaker: $0.element, text: "네.", pending: true) }
+        }
+        func names(_ s: Session, _ ids: String...) -> [String] { ids.map(s.meeting.name) }
+        func live() -> Session {
+            let s = Session(runtime, library: library)
+            s.phase = .live
+            s.keep(Recording()!, since: Date())
+            s.receive(Report(event: "transcript", rows: rows("s3", "s1", "s4"), through: 3000))
+            return s
+        }
+        let s = live()
+        precondition(names(s, "s3", "s1", "s4") == ["화자 3", "화자 1", "화자 4"], "Live numbers must not jump")
+        s.rename("s4", to: "이준호")
+        wait("live text kept") { s.keeping == .saved }
+        // On disk it is complete already, in case the app never gets to the end.
+        let early = try library.list()[0].record!.meeting
+        precondition(early.name("s3") == "화자 1" && early.number("s4") == 3 && !early.rows[0].pending && s.meeting.rows[0].pending)
+        s.stop()
+        s.receive(Report(event: "final", rows: rows("s3", "s6", "unknown", "s4", "s3", "s5"), through: 6000))
+        precondition(names(s, "s3", "s6", "unknown", "s4", "s5") == ["화자 1", "화자 2", "화자 미확인", "이준호", "화자 4"])
+        precondition(s.meeting.plainText.hasPrefix("[00:00:00] 화자 1  네.\n[00:00:01] 화자 2  네.\n[00:00:02] 화자 미확인"))
+        precondition(s.meeting.rows.map(\.speaker) == ["s3", "s6", "unknown", "s4", "s3", "s5"], "Colors, names and voices belong to the ids")
+        // A new person gets the next number, and nobody else a different one.
+        s.rename("s7", to: "박지윤", remember: false)
+        s.correct(1, to: "s7", text: "네.")
+        s.rename("s7", to: "")
+        s.rename("s4", to: "")
+        precondition(names(s, "s3", "s7", "s4", "s5") == ["화자 1", "화자 5", "화자 3", "화자 4"])
+        wait("kept") { s.keeping == .saved }
+        precondition(try! library.list()[0].record!.meeting == s.meeting)
+
+        // Without a final pass as well, because the user skips it or it fails.
+        let skipped = live(), failed = live()
+        skipped.stop()
+        skipped.finishNow()
+        failed.stop()
+        failed.receive(Report(event: "error", message: "오류"))
+        for s in [skipped, failed] { precondition(s.phase == .finished && names(s, "s3", "s1", "s4") == ["화자 1", "화자 2", "화자 3"]) }
+        print("Speakers of a finished meeting count from 1, live numbers and ids stay OK")
+    }
+
     /// Meetings are kept encrypted, listed by start time and opened again.
     @MainActor static func meetingLibrary(_ runtime: Runtime, _ folder: URL) throws {
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -356,6 +403,7 @@ enum SessionTests {
         precondition(try! library.list()[0].record?.length == 90000 && next.recover() == 0)
 
         // A piece that could not be written is shown, and written with the next one.
+        Diagnostics.shared.open(folder.appendingPathComponent("log"))
         var refuse = true
         let shaky = Library(folder: folder.appendingPathComponent("d")) { _ in refuse ? nil : key }
         let failing = Session(Runtime(home: folder), library: shaky), sound = Recording()!
@@ -363,11 +411,27 @@ enum SessionTests {
         failing.keep(sound, since: Date())
         sound.append(tone); failing.keepParts()
         wait("a failed piece is reported") { failing.missingParts == [0] }
+        sound.append(tone); failing.keepParts()
+        wait("it is tried again") { failing.missingParts == [0, 1] }
         refuse = false
         sound.append(tone); failing.keepParts()
         wait("the piece is written later") { failing.missingParts.isEmpty }
         shaky.queue.sync {}
-        precondition(try! files.contentsOfDirectory(atPath: folder.appendingPathComponent("d").path).filter { $0.contains(".part-") }.count == 2)
+        precondition(try! files.contentsOfDirectory(atPath: folder.appendingPathComponent("d").path).filter { $0.contains(".part-") }.count == 3)
+
+        // The log tells why, once for each piece, and never where.
+        try Data().write(to: folder.appendingPathComponent("file"))
+        let blocked = Session(Runtime(home: folder), library: Library(folder: folder.appendingPathComponent("file/e")) { _ in key })
+        blocked.phase = .live
+        blocked.keep(sound, since: Date())
+        blocked.keepParts()
+        wait("nowhere to write") { blocked.missingParts == [0, 1, 2] && blocked.keeping == .failed }
+        let log = String(decoding: Diagnostics.shared.contents, as: UTF8.self)
+        for line in ["piece 0 not kept: keyRefused\n", "piece 1 not kept: keyRefused\n", "meeting not kept: keyRefused\n",
+                     "piece 2 not kept: NSCocoaErrorDomain ", "meeting not kept: NSCocoaErrorDomain ", " (NSPOSIXErrorDomain "] {
+            precondition(log.contains(line), "\(line) is missing in \(log)")
+        }
+        precondition(log.components(separatedBy: "piece 0 not kept: keyRefused").count == 2 && !log.contains(folder.lastPathComponent))
 
         // At launch the screen only changes on the main thread.
         var elsewhere = 0, published = 0
@@ -418,7 +482,7 @@ enum SessionTests {
         precondition(Session.mayRestore(other, over: nil, in: library) == .wrongKey)
         let lost = KeyStore(mayCreate: { false }) { $0 ? key : nil }
         do { _ = try lost.key(create: true); preconditionFailure() } catch Library.Failure.keyMissing {}
-        precondition(Diagnostics.clean("open /Users/someone/Music/a") == "open ~/Music/a")
+        precondition(Diagnostics.clean("open /Users/someone/Music/a") == "open ~/Music/a" && Diagnostics.reason(MicError.full) == "full")
         precondition(Diagnostics.engineLines(Data("비밀 발언\nggml_metal: error\nsparrow: OSError at a.py:1\n".utf8)).count == 2)
         print("Crash recovery, later versions, copy of 0.9, export of everything and key backup OK")
     }
@@ -484,6 +548,54 @@ enum SessionTests {
         wait("final failed") { s.phase == .finished }
         precondition(!s.error.isEmpty && s.meeting.rows.count == 2 && s.hasRecording && s.meeting.plainText.contains("김민서"))
 
+        // Recording starts before the engine is ready. What was said until then is transcribed as well.
+        Session.forgiveAfter = 600
+        func begin() -> (Session, Recording) {
+            let s = Session(runtime), recording = Recording()!
+            s.phase = .live
+            s.keep(recording, since: Date())
+            s.startEngine()
+            recording.append(Data(count: 9 * 64000))
+            s.elapsed = 9000
+            return (s, recording)
+        }
+        plan("late")
+        (s, recording) = begin()
+        precondition(s.liveText == .preparing)
+        wait("text from before the engine was ready") { s.through == 9000 }
+        precondition(s.phase == .live && s.liveText == .running && s.meeting.rows.count == 3 && s.meeting.rows[0].start == 0)
+        s.stop()
+        wait("final after an early start") { s.phase == .finished }
+        precondition(s.error.isEmpty && s.through == 9000)
+
+        // The meeting ends even before that. The screen keeps saying what happens.
+        (s, recording) = begin()
+        s.stop()
+        let ending = s.status
+        precondition(s.phase == .finishing && s.liveText == .preparing && !ending.isEmpty)
+        wait("final of a short meeting") { s.phase == .finished || s.status != ending }
+        precondition(s.phase == .finished && s.error.isEmpty && s.through == 9000 && s.meeting.rows.count == 3)
+
+        // It never loads. The reason is shown while recording goes on, and the end brings two more tries.
+        plan("error error error error error work")
+        (s, recording) = begin()
+        wait("given up loading") { s.liveText == .stopped }
+        precondition(s.phase == .live && s.error.isEmpty && s.notice.hasPrefix("메모리가 부족합니다. ") && s.notice.contains("회의가 끝나면"))
+        precondition(recording.append(Data(count: 3 * 64000)))
+        s.stop()
+        precondition(s.phase == .finishing && s.notice.isEmpty)
+        wait("final after failed loading") { s.phase == .finished }
+        precondition(s.error.isEmpty && s.through == 12000 && s.meeting.rows.count == 3)
+
+        // It hangs while loading.
+        plan("hang work")
+        Session.loadingLimit = 0.5
+        (s, recording) = begin()
+        Session.loadingLimit = 180
+        wait("another engine after one that hangs") { s.through == 9000 }
+        precondition(s.phase == .live && s.liveText == .running)
+        s.shutdown()
+
         // An engine that no longer reads cannot hold up the recording or the quit.
         plan("hang")
         let engine = Engine(runtime) { _ in }
@@ -495,7 +607,7 @@ enum SessionTests {
         engine.cancel()
         precondition(Date().timeIntervalSince(began) < 1 && long.samples == 60 * 16000)
         precondition(Microphone.gap(from: 10, to: 12.5) == 40000 && Microphone.gap(from: 0, to: 9000) == 960_000 && Microphone.gap(from: 5, to: 4) == 0)
-        print("Engine crash, repeated crash, failed final pass and hang: recording goes on, names stay OK")
+        print("Engine late, crash, repeated crash, failed final pass and hang: recording goes on, names stay OK")
     }
 
     @MainActor static func main() throws {
@@ -552,6 +664,7 @@ enum SessionTests {
         try sealedVoices(scratch.appendingPathComponent("sealed"))
         try storage(scratch.appendingPathComponent("storage"))
         try engineRecovery(scratch.appendingPathComponent("recovery"))
+        try speakerNumbers(runtime, scratch.appendingPathComponent("numbers"))
         try meetingLibrary(runtime, scratch.appendingPathComponent("library"))
         try voiceMemory(runtime, scratch.appendingPathComponent("voices.json"))
         print("First run, global names, single-row edits, reset and failure recovery OK")

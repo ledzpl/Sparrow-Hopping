@@ -1,4 +1,4 @@
-"""Test-only engine that follows a plan: crash, hang or work, one word per launch."""
+"""Test-only engine that follows a plan: crash, error, hang, late or work, one word per launch."""
 import json
 import os
 import signal
@@ -29,6 +29,12 @@ if steps[0] == "hang":
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
     time.sleep(8)
     raise SystemExit
+emit("status", message="Loading")
+if steps[0] == "error":
+    emit("error", message="메모리가 부족합니다.")
+    raise SystemExit(1)
+if steps[0] == "late":
+    time.sleep(0.5)
 emit("ready")
 heard = told = 0
 while data := sys.stdin.buffer.read1(64000):

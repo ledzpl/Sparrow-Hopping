@@ -118,13 +118,12 @@ struct SoundCheck {
     private var minute: [Float] = []
     private var energy: Float = 0, gathered = 0
 
-    mutating func add(_ pcm: UnsafeBufferPointer<Float>) {
+    /// `clipped` is judged before the inputs are mixed, see `Resampler`.
+    mutating func add(_ pcm: UnsafeBufferPointer<Float>, clipped: Bool) {
         guard !pcm.isEmpty else { return }
-        var peak: Float = 0, full = 0
+        var peak: Float = 0
         for x in pcm {
-            let level = abs(x)
-            peak = max(peak, level)
-            if level >= 0.985 { full += 1 }
+            peak = max(peak, abs(x))
             energy += x * x
             gathered += 1
             if gathered == 1600 {
@@ -135,7 +134,7 @@ struct SoundCheck {
             }
         }
         samples += pcm.count
-        recent.append((samples, full >= 3, peak))
+        recent.append((samples, clipped, peak))
         recent.removeAll { $0.at < samples - 160_000 }
     }
 

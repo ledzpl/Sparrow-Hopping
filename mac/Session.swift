@@ -27,6 +27,10 @@ final class Session: ObservableObject {
     @Published var through = 0
     /// How far the final pass has read, from 0 to 1.
     @Published var progress = 0.0
+    /// The engine writes the text. It needs a while to load and can fail, and recording
+    /// goes on without it.
+    enum LiveText { case preparing, running, stopped }
+    @Published var liveText = LiveText.running
     @Published var status = ""
     @Published var error = ""
     @Published var notice = ""
@@ -96,6 +100,7 @@ final class Session: ObservableObject {
     @Published private(set) var missingParts = Set<Int>()
     @Published var recovered = ""
     static var restartDelay = 2.0
+    static var loadingLimit = 180.0
     /// Recording ended without being asked to. Someone has to notice.
     var alarm = {
         NSSound.beep()
@@ -215,6 +220,7 @@ final class Session: ObservableObject {
         recording = nil
         failures = 0
         triedFinalAgain = false
+        liveText = .running
         catchingUp = false
         aliases = nil
         savedParts = 0
@@ -260,9 +266,7 @@ final class Session: ObservableObject {
                     self.permissionMissing = true
                     return
                 }
-                self.status = L("음성 엔진을 시작하고 있습니다.", "Starting the speech engine.")
-                self.prepareEngine()
-                self.engine?.start(maxSpeakers: self.limit, language: self.language)
+                self.startInput()
             }
         }
     }
@@ -276,9 +280,11 @@ final class Session: ObservableObject {
         let id = UUID()
         sessionID = id
         lastReport = ProcessInfo.processInfo.systemUptime
-        // A model that never finishes loading must not leave the screen waiting.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 180) { [weak self] in
-            guard let self, self.sessionID == id, self.phase == .loading else { return }
+        liveText = .preparing
+        // A model that never finishes loading must not keep the text waiting.
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.loadingLimit) { [weak self] in
+            guard let self, self.sessionID == id, self.liveText == .preparing, [.live, .finishing].contains(self.phase) else { return }
+            Diagnostics.shared.note("engine not ready after \(Int(Self.loadingLimit)) s")
             self.engineFailed(Report(event: "crashed", message: L("음성 엔진이 응답하지 않습니다. 다른 앱을 닫고 다시 시도해 주세요.", "The speech engine is not responding. Close other apps, then try again.")))
         }
         engine = Engine(runtime) { [weak self] report in
@@ -287,8 +293,10 @@ final class Session: ObservableObject {
         }
     }
 
+    /// The microphone comes first. Loading the models can take many seconds, and what
+    /// people say in that time belongs to the meeting.
     private func startInput() {
-        guard phase == .loading, let engine else { return }
+        guard phase == .loading else { return }
         guard let recording = Recording() else {
             shutdown()
             phase = .idle
@@ -328,7 +336,7 @@ final class Session: ObservableObject {
             phase = .live
             started = Date()
             status = ""
-            engine.feed(recording)
+            startEngine()
         } catch {
             self.error = error.localizedDescription
             shutdown()
@@ -353,6 +361,7 @@ final class Session: ObservableObject {
         guard phase == .live else { return }
         phase = .finishing
         standIn = ""
+        notice = ""
         status = L("전체 녹음으로 화자와 발언을 다시 맞추고 있습니다.", "Matching speakers and words again using the full recording.")
         sound = .listening
         noisy = false
@@ -396,7 +405,8 @@ final class Session: ObservableObject {
               !meeting.rows.isEmpty || (recording?.samples ?? 0) > 0 || opened else { return }
         let id = meetingID
         var record = Record(id: id, started: started, length: elapsed, meeting: meeting)
-        for i in record.meeting.rows.indices { record.meeting.rows[i].pending = false }
+        // After a crash nothing would complete it, so the copy on disk always is.
+        if phase != .finished { record.meeting.complete() }
         let sound = audio && phase != .live && !audioKept && (recording?.samples ?? 0) > 0 ? recording : nil
         if sound != nil {
             audioKept = true
@@ -411,6 +421,7 @@ final class Session: ObservableObject {
                 try library.save(record)
                 if let sound { try library.saveAudio(sound.m4a(), id) }
             }
+            if case .failure(let problem) = result { Diagnostics.shared.note("meeting not kept: \(Diagnostics.reason(problem))") }
             let count = library.count
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -548,7 +559,7 @@ final class Session: ObservableObject {
     func finishNow() {
         guard phase == .finishing else { return }
         shutdown()
-        for i in meeting.rows.indices { meeting.rows[i].pending = false }
+        meeting.complete()
         status = ""
         notice = ""
         phase = .finished
@@ -558,15 +569,16 @@ final class Session: ObservableObject {
     func receive(_ report: Report) {
         lastReport = ProcessInfo.processInfo.systemUptime
         switch report.event {
-        case "status": status = report.message ?? ""
+        case "status": if phase == .checking { status = report.message ?? "" }  // A meeting has its own words.
         case "checked":
             verified = true
             phase = .setup
             status = ""
             engine = nil
         case "ready":
-            if phase == .loading { startInput() }
-            else if let recording, [.live, .finishing].contains(phase) { engine?.feed(recording) }
+            liveText = .running
+            // All of it, from the first word.
+            if let recording, [.live, .finishing].contains(phase) { engine?.feed(recording) }
         case "finishing": keep(audio: true)  // The engine has read the last sample.
         case "progress": progress = min(1, Double(report.through ?? 0) / Double(max(1, elapsed)))
         case "warning": notice = report.message ?? ""
@@ -595,6 +607,7 @@ final class Session: ObservableObject {
             if phase == .live && !meeting.rows.isEmpty && Date().timeIntervalSince(lastKept) > 30 { keep(audio: false) }
             if report.event == "final" {
                 elapsed = max(elapsed, through)
+                meeting.complete()
                 book.flush()
                 status = ""
                 phase = .finished
@@ -612,7 +625,7 @@ final class Session: ObservableObject {
         let message = report.message ?? L("음성 엔진을 확인해 주세요.", "Check the speech engine.")
         let now = ProcessInfo.processInfo.systemUptime
         if now - lastFailure > Self.forgiveAfter { failures = 0 }
-        let crashed = report.event == "crashed"
+        let crashed = report.event == "crashed", loading = liveText == .preparing
         // Recording goes on whatever happens to the engine.
         if phase == .live, recording != nil {
             retireEngine()
@@ -620,9 +633,13 @@ final class Session: ObservableObject {
             lastFailure = now
             catchingUp = !meeting.rows.isEmpty
             guard failures <= 3 else {
-                notice = L("실시간 표시를 멈췄습니다. 녹음은 계속되며 회의가 끝나면 전체를 분석합니다.", "Live text has stopped. Recording continues, and everything is analyzed after the meeting.")
+                liveText = .stopped
+                // An engine that does not even load says what is missing, such as memory.
+                notice = (loading ? message : L("실시간 표시를 멈췄습니다.", "Live text has stopped."))
+                    + " " + L("녹음은 계속되며 회의가 끝나면 전체를 분석합니다.", "Recording continues, and everything is analyzed after the meeting.")
                 return
             }
+            liveText = .preparing
             notice = L("음성 엔진을 다시 시작하고 있습니다. 녹음은 계속됩니다.", "Restarting the speech engine. Recording continues.")
             let id = meetingID
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.restartDelay * Double(failures)) { [weak self] in
@@ -631,8 +648,8 @@ final class Session: ObservableObject {
             }
             return
         }
-        // One more try for the final text. A reported error would only repeat.
-        if phase == .finishing, crashed, recording != nil, installed, !triedFinalAgain {
+        // One more try for the final text. An error in the analysis itself would only repeat.
+        if phase == .finishing, crashed || loading, recording != nil, installed, !triedFinalAgain {
             retireEngine()
             triedFinalAgain = true
             restartEngine()
@@ -645,7 +662,7 @@ final class Session: ObservableObject {
         shutdown()
         if checking { phase = .setup }
         else if !meeting.rows.isEmpty || (recording?.samples ?? 0) > 0 {
-            for i in meeting.rows.indices { meeting.rows[i].pending = false }
+            meeting.complete()
             phase = .finished
             keep(audio: true)
         } else {
@@ -668,13 +685,18 @@ final class Session: ObservableObject {
         catchingUp = !meeting.rows.isEmpty
         aliases = nil
         progress = 0
+        startEngine()
+    }
+
+    /// Tests call this directly, since they have no microphone.
+    func startEngine() {
         prepareEngine()
         engine?.start(maxSpeakers: limit, language: language)
     }
 
     /// An engine can also hang without ending. It normally reports every 3 seconds.
     private func watchEngine() {
-        guard phase == .live, engine != nil, elapsed - through > 90_000,
+        guard phase == .live, engine != nil, liveText == .running, elapsed - through > 90_000,
               ProcessInfo.processInfo.systemUptime - lastReport > 90 else { return }
         Diagnostics.shared.note("engine silent for 90 s")
         engineFailed(Report(event: "crashed"))
@@ -725,13 +747,17 @@ final class Session: ObservableObject {
         if first == 0 && keeping == .none { keep(audio: false) }
         // With each new piece, also try again what failed before.
         for index in missingParts.sorted() + Array(first..<savedParts) {
+            let again = missingParts.contains(index)
             library.queue.async { [weak self] in
                 var kept = false
                 do {
                     guard let raw = recording.raw(at: index * size, count: size) else { throw CocoaError(.fileReadCorruptFile) }
                     try library.savePart(raw, id, index)
                     kept = true
-                } catch { Diagnostics.shared.note("piece \(index) not kept: \(type(of: error))") }
+                } catch {
+                    // Once for each piece, or two hours of this would push the start out of the log.
+                    if !again { Diagnostics.shared.note("piece \(index) not kept: \(Diagnostics.reason(error))") }
+                }
                 DispatchQueue.main.async {
                     guard let self, self.meetingID == id, self.missingParts.contains(index) == kept else { return }
                     if kept { self.missingParts.remove(index) } else { self.missingParts.insert(index) }
@@ -751,7 +777,7 @@ final class Session: ObservableObject {
                     if copied > 0 { Diagnostics.shared.note("copied \(copied) files of 0.9") }
                     Migration.keepKorean(copied: copied)
                 } catch {
-                    Diagnostics.shared.note("copying 0.9 failed: \((error as NSError).domain) \((error as NSError).code)")
+                    Diagnostics.shared.note("copying 0.9 failed: \(Diagnostics.reason(error))")
                     problem = L("이전 버전의 회의록을 모두 가져오지 못했습니다. 저장 공간을 확인하고 앱을 다시 열어 주세요. 원본은 그대로 있습니다.", "Couldn't copy all meetings of the earlier version. Check free space and open the app again. The originals are unchanged.")
                 }
             }
@@ -761,7 +787,7 @@ final class Session: ObservableObject {
                     Diagnostics.shared.note("recovered \(count) meetings")
                     message = L("갑자기 끝난 회의 \(count)개의 녹음을 복구했습니다. 회의록에서 확인하세요.", "Recovered the recording of \(count) meetings that ended unexpectedly. See Meetings.")
                 }
-            } catch { Diagnostics.shared.note("recovery failed: \(type(of: error))") }
+            } catch { Diagnostics.shared.note("recovery failed: \(Diagnostics.reason(error))") }
         }
         let count = library.count
         DispatchQueue.main.async {
@@ -880,6 +906,7 @@ final class Session: ObservableObject {
         meeting.rows[index].speaker = id
         meeting.rows[index].text = text
         meeting.rows[index].pending = false
+        if meeting.numbers != nil { meeting.complete() }
         saved = false
         keep(audio: false)
     }

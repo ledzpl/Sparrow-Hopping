@@ -247,8 +247,14 @@ enum Keychain {
 
     static func replace(_ key: SymmetricKey) throws {
         let status = SecItemDelete(item(service) as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else { throw Library.Failure.keyRefused }
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw refusal("delete", status) }
         try add(key, service)
+    }
+
+    /// Declined, locked and damaged look the same on screen. The code tells them apart.
+    private static func refusal(_ step: String, _ status: OSStatus) -> Library.Failure {
+        Diagnostics.shared.note("keychain \(step): \(status)")
+        return .keyRefused
     }
 
     private static func item(_ service: String) -> [CFString: Any] {
@@ -259,7 +265,7 @@ enum Keychain {
         let status = SecItemAdd(item(service).merging([
             kSecAttrLabel: "\(AppName.display) meetings", kSecValueData: key.withUnsafeBytes { Data($0) }
         ]) { $1 } as CFDictionary, nil)
-        guard status == errSecSuccess else { throw Library.Failure.keyRefused }
+        guard status == errSecSuccess else { throw refusal("add", status) }
     }
 
     static func key(create: Bool, service: String) throws -> SymmetricKey? {
@@ -267,7 +273,7 @@ enum Keychain {
             var found: CFTypeRef?
             let status = SecItemCopyMatching(item(service).merging([kSecReturnData: true]) { $1 } as CFDictionary, &found)
             if status == errSecItemNotFound { return nil }
-            guard status == errSecSuccess, let data = found as? Data, data.count == 32 else { throw Library.Failure.keyRefused }
+            guard status == errSecSuccess, let data = found as? Data, data.count == 32 else { throw refusal("read", status) }
             return SymmetricKey(data: data)
         }
         if let key = try find() { return key }

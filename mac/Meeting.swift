@@ -39,6 +39,10 @@ struct Meeting: Codable, Equatable {
     var names: [String: String] = [:]
     /// Names suggested by a stored voice. A typed name always wins.
     var recognized: [String: String] = [:]
+    /// The number shown for each speaker once the text is complete. Live numbers are
+    /// never reused, so four people can end as speakers 3 to 6. Their ids stay, because
+    /// colors, names and voices belong to them. Nil in meetings of earlier versions.
+    var numbers: [String: Int]?
 
     var participants: [String] {
         var seen = Set<String>()
@@ -60,10 +64,21 @@ struct Meeting: Codable, Equatable {
         rows.last { $0.speaker == speaker }?.end ?? 0
     }
 
+    func number(_ speaker: String) -> Int? { numbers?[speaker] ?? Int(speaker.dropFirst()) }
+
     func name(_ speaker: String) -> String {
         if let name = names[speaker] ?? recognized[speaker] { return name }
-        guard speaker != "unknown" else { return L("화자 미확인", "Unknown speaker") }
-        return L("화자 ", "Speaker ") + speaker.dropFirst()
+        guard let number = number(speaker) else { return L("화자 미확인", "Unknown speaker") }
+        return L("화자 \(number)", "Speaker \(number)")
+    }
+
+    /// The text no longer changes by itself. People count from 1 in the order they
+    /// first spoke, and someone added later gets the next number.
+    mutating func complete() {
+        for i in rows.indices { rows[i].pending = false }
+        var given = numbers ?? [:]
+        for id in participants where given[id] == nil { given[id] = (given.values.max() ?? 0) + 1 }
+        numbers = given
     }
 
     static func singleLine(_ raw: String) -> String {

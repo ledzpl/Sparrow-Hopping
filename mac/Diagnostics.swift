@@ -46,6 +46,14 @@ final class Diagnostics {
         }
     }
 
+    /// The name of a case or codes. A description could contain a path.
+    static func reason(_ error: Error) -> String {
+        if error is MicError || error is Library.Failure { return "\(error)" }
+        let error = error as NSError
+        let cause = error.userInfo[NSUnderlyingErrorKey] as? NSError
+        return "\(error.domain) \(error.code)" + (cause.map { " (\(reason($0)))" } ?? "")
+    }
+
     static func clean(_ text: String) -> String {
         text.replacingOccurrences(of: #"/Users/[^/\s]+"#, with: "~", options: .regularExpression)
     }

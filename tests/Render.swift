@@ -120,9 +120,17 @@ private final class SnapshotWindow: MeetingWindow {
         session.reset()
         session.phase = .idle
         session.phase = .loading
-        session.status = L("음성 엔진을 시작하고 있습니다.", "Starting the speech engine.")
+        session.status = L("마이크 접근을 확인하고 있습니다.", "Checking microphone access.")
         try snapshot(MainView(session: session), "preparing", split)
         session.phase = .live
+        session.liveText = .preparing
+        try snapshot(MainView(session: session), "early", split)
+        session.liveText = .stopped
+        session.notice = L("메모리가 부족합니다. 사용하지 않는 앱을 닫고 다시 시도해 주세요. 녹음은 계속되며 회의가 끝나면 전체를 분석합니다.",
+                           "Not enough memory. Close apps you are not using and try again. Recording continues, and everything is analyzed after the meeting.")
+        try snapshot(MainView(session: session), "textless", split)
+        session.liveText = .running
+        session.notice = ""
         try snapshot(MainView(session: session), "listening", split)
         session.meeting.rows = [Speech(start: 1050, end: 2800, speaker: "unknown", text: L("잘 들리시나요?", "Can you hear me?"))]
         try snapshot(MainView(session: session), "unidentified", split)
@@ -269,7 +277,7 @@ private final class SnapshotWindow: MeetingWindow {
                 ForEach(0..<3, id: \.self) { i in
                     let row = Speech(start: i * 4000, end: i * 4000 + 3000, speaker: "s\(i + 1)", text: Meeting.sample.rows[i].text,
                                      overlap: i != 1, pending: i != 0)
-                    SpeechLine(row: row, name: Meeting.sample.name(row.speaker), continues: false, marked: false, canEdit: false,
+                    SpeechLine(row: row, number: i + 1, name: Meeting.sample.name(row.speaker), continues: false, marked: false, canEdit: false,
                                rename: {}, correct: {})
                 }
             }.padding(12).background(Color.canvas), dark ? "signs-dark" : "signs", NSSize(width: 620, height: 260), dark: dark)

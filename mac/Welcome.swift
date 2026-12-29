@@ -80,7 +80,12 @@ struct Welcome: View {
 
     private var detail: String {
         switch session.phase {
-        case .live: return L("말씀하시면 몇 초 뒤에 화자별 발언이 표시됩니다.", "Speech appears here by speaker after a few seconds.")
+        case .live:
+            switch session.liveText {
+            case .preparing: return L("녹음 중입니다. 음성 엔진이 준비되면 첫 발언부터 표시됩니다.", "Recording. Once the speech engine is ready, text appears from the first words.")
+            case .running: return L("말씀하시면 몇 초 뒤에 화자별 발언이 표시됩니다.", "Speech appears here by speaker after a few seconds.")
+            case .stopped: return L("녹음 중입니다. 전문은 회의가 끝난 뒤에 표시됩니다.", "Recording. The transcript appears after the meeting.")
+            }
         case .loading, .finishing: return session.status
         case .finished: return L("시스템 설정에서 마이크와 입력 음량을 확인해 주세요.", "Check the microphone and input volume in System Settings.")
         default: return L("마이크를 테이블 가운데에 놓고 참석자에게 녹음 사실을 알려 주세요.",

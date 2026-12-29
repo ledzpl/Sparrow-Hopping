@@ -210,7 +210,7 @@ private struct LiveNote: View {
         else if !session.notice.isEmpty { text = session.notice }
         else if !session.standIn.isEmpty { text = session.standIn }
         else if let advice = session.soundAdvice { text = advice }
-        else if delay >= 12 {
+        else if delay >= 12 && session.liveText != .preparing {
             text = L("약 \(delay)초 전까지 처리했습니다. 종료 후 전체 녹음을 다시 확인합니다.", "Processed up to about \(delay) seconds ago. The full recording is checked again at the end.")
         } else {
             text = session.voiceNote ?? L("최근 발언과 화자는 분석 중에 바뀔 수 있습니다.", "Recent words and speakers may change during analysis.")

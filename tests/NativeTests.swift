@@ -56,7 +56,7 @@ enum NativeTests {
             var check = SoundCheck()
             for _ in 0..<(seconds * 10) {
                 let part = (0..<1600).map { max(-1, min(1, level * sin(Float($0) * 0.2))) }
-                part.withUnsafeBufferPointer { check.add($0) }
+                part.withUnsafeBufferPointer { check.add($0, clipped: level > 1) }
             }
             return check
         }
@@ -67,7 +67,7 @@ enum NativeTests {
         // Old clipping is forgiven after ten seconds.
         var check = judge(3)
         let calm = (0..<1600).map { 0.1 * sin(Float($0) * 0.2) }
-        for _ in 0..<101 { calm.withUnsafeBufferPointer { check.add($0) } }
+        for _ in 0..<101 { calm.withUnsafeBufferPointer { check.add($0, clipped: false) } }
         precondition(check.live == .listening)
         // Speech that rises 20 dB above the background, and speech that hardly does.
         func minute(_ quiet: Float, seconds: Int = 60) -> Float? {
@@ -75,7 +75,7 @@ enum NativeTests {
             for i in 0..<(seconds * 10) {
                 let level: Float = i % 10 < 5 ? 0.02 : quiet
                 let part = (0..<1600).map { level * sin(Float($0) * 0.2) }
-                part.withUnsafeBufferPointer { check.add($0) }
+                part.withUnsafeBufferPointer { check.add($0, clipped: false) }
             }
             return check.contrast
         }
@@ -163,6 +163,67 @@ enum NativeTests {
         print("Three or more channels are mixed, not silenced OK")
     }
 
+    /// What the recording gets from several inputs, and whether distortion in one of them is noticed.
+    static func inputsInUse() throws {
+        /// The sound of each input at a time in seconds, in pieces like those of a real device.
+        func record(_ count: Int, seconds: Int = 4, _ sound: (Int, Float) -> Float) throws -> (heard: [Float], clipped: [Bool]) {
+            let layout = AVAudioChannelLayout(layoutTag: kAudioChannelLayoutTag_DiscreteInOrder | UInt32(count))!
+            let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 48000, interleaved: false, channelLayout: layout)
+            let convert = try Resampler(format)
+            var heard = [Float](), clipped = [Bool]()
+            for part in 0..<(seconds * 10) {
+                let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4800)!
+                buffer.frameLength = 4800
+                for channel in 0..<count {
+                    let p = buffer.floatChannelData![channel]
+                    for i in 0..<4800 { p[i] = sound(channel, Float(part * 4800 + i) / 48000) }
+                }
+                heard += try convert.convert(buffer).0.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+                clipped.append(convert.clipped)
+            }
+            return (heard, clipped)
+        }
+        func tone(_ hz: Float, _ t: Float) -> Float { sin(2 * .pi * (hz * t).truncatingRemainder(dividingBy: 1)) }
+        /// Rises and falls three times a second, as syllables do. A hum does not.
+        func voice(_ hz: Float, _ t: Float) -> Float { 0.2 * (0.55 + 0.45 * tone(3, t)) * tone(hz, t) }
+        /// How much of a tone the last two seconds hold. A whole voice gives 0.11.
+        func amount(_ hz: Float, _ sound: [Float]) -> Float {
+            let last = sound.suffix(32000)
+            var a: Float = 0, b: Float = 0
+            for (i, x) in last.enumerated() {
+                a += x * tone(hz, Float(i) / 16000)
+                b += x * tone(hz, Float(i) / 16000 + 0.25 / hz)
+            }
+            return 2 * (a * a + b * b).squareRoot() / 32000
+        }
+        // One person, and an open input that hums louder than the voice. No step where the mix changes.
+        let hum = try record(2) { channel, t in channel == 0 ? voice(500, t) : 0.4 * tone(100, t) }.heard
+        precondition(amount(500, hum) > 0.1 && amount(100, hum) < 0.02, "voice \(amount(500, hum)), hum \(amount(100, hum))")
+        precondition(zip(hum, hum.dropFirst()).map { abs($0 - $1) }.max()! < 0.06)
+        // Hiss of three unused inputs stays out.
+        func hiss(_ level: Float) -> Float { .random(in: -level...level) }
+        let four = try record(4) { channel, t in (channel == 2 && t < 2 ? voice(500, t) : 0) + (channel == 2 ? 0 : hiss(0.02)) }.heard
+        let rest = four.suffix(24000)
+        precondition((rest.reduce(0) { $0 + $1 * $1 } / 24000).squareRoot() < 0.001, "The input used last keeps its place in a pause")
+        // People at different microphones are all heard, one after another and at once.
+        let turns = try record(4) { channel, t in channel == (t < 2 ? 0 : 3) ? voice(t < 2 ? 500 : 700, t) : 0.001 * tone(50, t) }.heard
+        precondition(amount(700, turns) > 0.09 && amount(500, turns) < 0.01)
+        let both = try record(4) { channel, t in channel == 0 ? voice(500, t) : channel == 3 ? voice(700, t + 0.1) : 0 }.heard
+        precondition(amount(500, both) > 0.045 && amount(700, both) > 0.045)
+
+        // Distortion shows in the input itself, however the others dilute it.
+        func loud(_ t: Float) -> Float { max(-1, min(1, 15 * voice(220, t))) }
+        for (count, used) in [(1, 0), (2, 1), (4, 0), (8, 5)] {
+            let clipped = try record(count, seconds: 2) { channel, t in channel == used ? loud(t) : hiss(0.001) }.clipped
+            precondition(clipped.filter { $0 }.count > 15, "\(count) inputs, \(clipped.filter { $0 }.count) of 20 pieces")
+        }
+        precondition(try! record(2, seconds: 2) { _, t in 4 * voice(220, t) }.clipped.allSatisfy { !$0 })
+        // An input that nobody uses may do what it wants.
+        let unused = try record(2) { channel, t in channel == 0 ? voice(500, t) : max(-1, min(1, 3 * tone(100, t))) }
+        precondition(unused.clipped.suffix(20).allSatisfy { !$0 })
+        print("Several inputs: noise left out, everyone heard, distortion noticed OK")
+    }
+
     static func keyQuestions() throws {
         var asked = 0, allowed = false
         let store = KeyStore { _ in
@@ -182,6 +243,7 @@ enum NativeTests {
     static func main() throws {
         microphoneChoice()
         try manyChannels()
+        try inputsInUse()
         try keyQuestions()
         soundCheck()
         try recording()

@@ -3,8 +3,11 @@ import Foundation
 
 @main
 enum BridgeTests {
+    /// In order, so the end cannot overtake sound that is still on its way.
+    static let sender = DispatchQueue(label: "sender", qos: .userInitiated)
+
     static func sendAudio(_ stream: FileHandle) {
-        DispatchQueue.global(qos: .userInitiated).async {
+        sender.async {
             let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1)!
             let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4800)!
             buffer.frameLength = 4800
@@ -47,7 +50,8 @@ enum BridgeTests {
                     precondition(meeting.name(meeting.rows[0].speaker) == "민서")
                     precondition(meeting.rows[1].speaker == "s2")
                     meeting.rename("s2", "준호")
-                    try! engine.writer?.close()
+                    let stream = engine.writer!
+                    sender.async { try! stream.close() }
                 }
             case "final":
                 meeting.rows = report.rows!

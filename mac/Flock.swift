@@ -31,7 +31,7 @@ struct Flock: View {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 0) {
                                     ForEach(Array(people.enumerated()), id: \.element) { i, uid in
-                                        Perch(uid: uid, name: meeting.name(uid), automatic: session.isRecognized(uid),
+                                        Perch(uid: uid, number: meeting.number(uid), name: meeting.name(uid), automatic: session.isRecognized(uid),
                                               singing: uid == latest, share: share[uid] ?? 0,
                                               beat: session.phase == .live ? meeting.lastSpoke(uid) : uid == heard?.speaker ? heard?.start ?? 0 : 0,
                                               facingLeft: i >= (people.count + 1) / 2) { rename(uid) }
@@ -80,6 +80,7 @@ struct Flock: View {
 
 private struct Perch: View {
     let uid: String
+    let number: Int?
     let name: String
     let automatic: Bool
     let singing: Bool
@@ -117,7 +118,7 @@ private struct Perch: View {
                     if singing {
                         Image(systemName: "waveform").font(.system(size: 12, weight: .semibold)).foregroundStyle(color)
                     }
-                    if distinguish, let number = Int(uid.dropFirst()) {
+                    if distinguish, let number {
                         Text("\(number)").font(.display(11)).monospacedDigit().foregroundStyle(color)
                             .frame(width: 19, height: 19).background(color.opacity(0.12), in: Circle())
                     }

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SpeechLine: View {
     let row: Speech
+    let number: Int?
     let name: String
     let continues: Bool
     let marked: Bool
@@ -124,7 +125,7 @@ struct SpeechLine: View {
                 Image(systemName: heard ? "waveform" : "arrow.right")
                     .font(.system(size: 11, weight: .bold)).foregroundStyle(tint)
                     .frame(width: 11)
-            } else if distinguish, let number = Int(row.speaker.dropFirst()) {
+            } else if distinguish, let number {
                 Text("\(number)").font(.display(11)).monospacedDigit().foregroundStyle(tint)
                     .frame(width: 19, height: 19).background(tint.opacity(0.12), in: Circle())
             } else {
