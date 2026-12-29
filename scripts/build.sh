@@ -27,7 +27,11 @@ models="${HANJARI_MODELS:-.runtime/models}"
 "$builder" -I -B -u scripts/bundle.py "$models" "$resources"
 # The sandbox has no network permission, and the engine inherits it.
 # SPARROW_IDENTITY can name a certificate. Without one the signature is local.
-codesign --force --sign "${SPARROW_IDENTITY:--}" --timestamp=none --options runtime --entitlements mac/App.entitlements "$bundle"
+if [ -n "${SPARROW_IDENTITY:-}" ]; then
+    ./scripts/sign.sh "$bundle" "$SPARROW_IDENTITY"
+else
+    codesign --force --sign - --timestamp=none --options runtime --entitlements mac/App.entitlements "$bundle"
+fi
 codesign --verify --deep --strict "$bundle"
 mkdir -p "$stage/empty-home"
 env -i HOME="$stage/empty-home" PATH=/usr/bin:/bin "$resources/python/bin/python3.13" \
@@ -49,7 +53,7 @@ if [ -e "$dest" ]; then
     mv "$dest" "$previous"
 fi
 mv "$bundle" "$dest"
-# Each copy holds the models (2.3 GB). Once the new app is in place, keep only the one it replaced.
+# Each copy holds the models (1.8 GB). Once the new app is in place, keep only the one it replaced.
 if [ -n "$previous" ]; then
     for old in .build/previous-*.app; do
         [ "$old" = "$previous" ] && continue

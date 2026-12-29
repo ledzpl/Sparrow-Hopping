@@ -60,6 +60,53 @@ struct InputDevice: Identifiable, Equatable {
     }
 }
 
+/// Decides which microphone a meeting records from when one disappears or returns.
+struct InputChoice {
+    enum Step: Equatable { case wait, system, device(String) }
+
+    /// Chosen for this app. Nil follows the input in System Settings.
+    let wanted: String?
+    /// The microphone the meeting belongs to.
+    private(set) var home: String?
+    /// Another microphone stands in, because that one is missing or does not start.
+    private(set) var away = false
+    private var gone = false
+
+    init(wanted: String?) { self.wanted = wanted }
+
+    /// What to open now. Attempts are half a second apart.
+    func step(_ attempt: Int, present: [String], standard: String?) -> Step {
+        guard let home, present.contains(home) else {
+            // Give a cable that slipped a moment before another microphone takes over.
+            return wanted != nil && !away && attempt < 5 ? .wait : .system
+        }
+        // One that is back but does not start must not end the recording.
+        if attempt >= 5 { return .system }
+        if wanted == nil && (!away || standard == home) { return .system }
+        return .device(home)
+    }
+
+    mutating func opened(_ id: String?, present: [String]) {
+        let missing = home.map { !present.contains($0) } ?? false
+        // Another input picked in System Settings during the meeting is a choice, not a failure.
+        let picked = wanted == nil && !away && !missing
+        if home == nil || picked { home = id }
+        away = id != home
+        gone = away && missing
+    }
+
+    /// Asked every second. True once each time the missing microphone is connected again.
+    mutating func returns(present: [String]) -> Bool {
+        guard away, let home else { return false }
+        guard present.contains(home) else {
+            gone = true
+            return false
+        }
+        defer { gone = false }
+        return gone
+    }
+}
+
 /// Judges the sound itself. Bad placement cannot be repaired after the meeting.
 struct SoundCheck {
     enum Verdict: Equatable { case listening, clipped, silent }

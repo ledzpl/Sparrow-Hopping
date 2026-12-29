@@ -62,6 +62,8 @@ final class Session: ObservableObject {
         didSet { UserDefaults.standard.set(inputID, forKey: "input") }
     }
     @Published private(set) var sound = SoundCheck.Verdict.listening
+    /// Another microphone stands in for the one of this meeting. Stays until that one is back.
+    @Published private(set) var standIn = ""
     /// Speech hardly rises above the background.
     @Published private(set) var noisy = false
     private var noiseChecked = 0
@@ -307,11 +309,10 @@ final class Session: ObservableObject {
             self.clock.meter = Array(self.clock.meter.dropFirst()) + [value]
             self.keepParts()
             self.watchEngine()
-        } onChange: { [weak self] device in
+        } onChange: { [weak self] device, away in
             guard let self, self.meetingID == id, self.phase == .live else { return }
             self.refreshInputs()
-            self.micName = device?.name ?? self.micName
-            self.notice = L("마이크 연결이 끊겨 \(self.micName)(으)로 녹음을 이어갑니다.", "The microphone was interrupted. Recording goes on with \(self.micName).")
+            self.microphoneChanged(to: device?.name, away: away)
         } onError: { [weak self] message in
             guard let self, self.meetingID == id, self.phase == .live else { return }
             self.error = message
@@ -336,9 +337,22 @@ final class Session: ObservableObject {
         }
     }
 
+    /// New live text clears a notice within seconds. A worse microphone for the
+    /// rest of the meeting has to stay in sight.
+    func microphoneChanged(to name: String?, away: Bool) {
+        micName = name ?? micName
+        if away {
+            standIn = L("마이크 연결이 끊겨 \(micName)(으)로 녹음하고 있습니다. 원래 마이크를 다시 연결하면 돌아갑니다.", "Microphone disconnected. \(micName) is recording until you reconnect it.")
+        } else {
+            standIn = ""
+            notice = L("마이크 연결이 잠시 끊겼습니다. \(micName)(으)로 녹음을 이어갑니다.", "The microphone was interrupted for a moment. Recording goes on with \(micName).")
+        }
+    }
+
     func stop() {
         guard phase == .live else { return }
         phase = .finishing
+        standIn = ""
         status = L("전체 녹음으로 화자와 발언을 다시 맞추고 있습니다.", "Matching speakers and words again using the full recording.")
         sound = .listening
         noisy = false
@@ -363,6 +377,7 @@ final class Session: ObservableObject {
     // MARK: Encrypted library
 
     private func forgetKeeping() {
+        standIn = ""
         sound = .listening
         noisy = false
         noiseChecked = 0

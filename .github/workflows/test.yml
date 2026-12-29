@@ -33,9 +33,10 @@ jobs:
             .build/native-tests
             .build/interface-tests
             .build/session-tests
+  # GitHub no longer offers macOS 14, the oldest version the app supports. Try that one by hand.
   oldest-macos:
     needs: test
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -43,7 +44,7 @@ jobs:
         with:
           name: tests
           path: .build
-      - name: The same programs on macOS 14
+      - name: The same programs on the oldest macOS GitHub offers
         run: |
           chmod +x .build/*-tests
           .build/native-tests

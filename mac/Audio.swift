@@ -99,7 +99,7 @@ final class Microphone {
     private var failed = false
     private var stopped = false
     private var recovering = false
-    private var wanted: String?
+    private var choice = InputChoice(wanted: nil)
     private var watch: Timer?
     private var check = SoundCheck()
     /// When sound last arrived. The clock stands still while the Mac sleeps.
@@ -108,11 +108,12 @@ final class Microphone {
     private var gapSince: TimeInterval?
     static let longestGap = 60.0
     private let onMeter: (Int, Double, SoundCheck) -> Void
-    private let onChange: (InputDevice?) -> Void
+    /// The microphone in use now, and whether it only stands in for a missing one.
+    private let onChange: (InputDevice?, Bool) -> Void
     private let onError: (String) -> Void
 
     init(recording: Recording, onMeter: @escaping (Int, Double, SoundCheck) -> Void,
-         onChange: @escaping (InputDevice?) -> Void, onError: @escaping (String) -> Void) {
+         onChange: @escaping (InputDevice?, Bool) -> Void, onError: @escaping (String) -> Void) {
         self.recording = recording
         self.onMeter = onMeter
         self.onChange = onChange
@@ -121,13 +122,16 @@ final class Microphone {
 
     /// Without a device, the input chosen in System Settings.
     func start(_ device: InputDevice? = nil) throws {
-        wanted = device?.id
+        choice = InputChoice(wanted: device?.id)
         try open(device)
+        choice.opened((device ?? InputDevice.standard())?.id, present: InputDevice.all().map(\.id))
         clock.withLock { heard = ProcessInfo.processInfo.systemUptime }
         let watch = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
             guard let self, !self.recovering else { return }
             let last = self.clock.withLock { self.heard }
-            if ProcessInfo.processInfo.systemUptime - last > 5 { self.interrupted() }
+            if ProcessInfo.processInfo.systemUptime - last > 5 { return self.interrupted() }
+            // Only while another microphone stands in, so this is rarely asked.
+            if self.choice.away, self.choice.returns(present: InputDevice.all().map(\.id)) { self.interrupted() }
         }
         RunLoop.main.add(watch, forMode: .common)
         self.watch = watch
@@ -206,14 +210,20 @@ final class Microphone {
     private func reopen(_ attempt: Int) {
         guard !stopped else { return }
         do {
-            let chosen = InputDevice.all().first { $0.id == wanted }
-            // Give a cable that slipped a moment before another microphone takes over.
-            if wanted != nil && chosen == nil && attempt < 5 { throw MicError.noDevice }
+            let all = InputDevice.all(), standard = InputDevice.standard()
+            var chosen: InputDevice?
+            switch choice.step(attempt, present: all.map(\.id), standard: standard?.id) {
+            case .wait: throw MicError.noDevice
+            case .system: break
+            case .device(let id): chosen = all.first { $0.id == id }
+            }
             try open(chosen)
+            let used = chosen ?? standard
+            choice.opened(used?.id, present: all.map(\.id))
             clock.withLock { heard = ProcessInfo.processInfo.systemUptime }
             recovering = false
-            Diagnostics.shared.note("microphone back after \(attempt) attempts")
-            onChange(chosen ?? InputDevice.standard())
+            Diagnostics.shared.note("microphone back after \(attempt) attempts\(choice.away ? ", another one stands in" : "")")
+            onChange(used, choice.away)
         } catch {
             guard attempt < 40 else { return fail(MicError.disconnected) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.reopen(attempt + 1) }

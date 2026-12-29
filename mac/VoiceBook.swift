@@ -24,13 +24,14 @@ struct KnownVoice: Codable, Equatable, Identifiable {
 struct VoiceBook {
     /// Speech needed before a vector is stored or compared.
     static let minimumSpeech = 3000
-    /// The same person measured 0.49 to 0.86 when the distance, echo or noise of
-    /// the room changed. Different people rarely pass 0.45.
-    static let threshold: Float = 0.50
+    /// With one table microphone in one room, 0.50 gave 8 to 13 % of people who were
+    /// not stored the name of someone else, and 0.60 about 1 %. The same person
+    /// measured 0.49 to 0.86 in another room, so some only get a suggested name.
+    static let threshold: Float = 0.60
     /// Below the threshold a name is only offered, never shown by itself.
     static let hint: Float = 0.38
     /// Lead over the next person. Similar voices stay unnamed instead of guessed.
-    static let margin: Float = 0.08
+    static let margin: Float = 0.12
     /// Keeps a shown name from flickering while the live vector moves.
     static let hold: Float = 0.06
     static let maxSamples = 8

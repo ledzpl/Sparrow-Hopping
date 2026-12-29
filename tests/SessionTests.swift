@@ -59,10 +59,10 @@ enum SessionTests {
 
         // Another room makes the same voice less alike. Named, offered, or left alone.
         s = meeting(runtime, file)
-        hear(s, ["s1": voice(0.55, 0, 0.835)])
+        hear(s, ["s1": voice(0.66, 0, 0.751)])
         precondition(s.isRecognized("s1") && s.suggestion("s1") == nil)
         s = meeting(runtime, file)
-        hear(s, ["s1": voice(0.43, 0, 0.903), "s2": voice(0.2, 0, 0.98)])
+        hear(s, ["s1": voice(0.55, 0, 0.835), "s2": voice(0.2, 0, 0.98)])
         precondition(s.meeting.recognized.isEmpty && s.suggestion("s1") == "김민서" && s.suggestion("s2") == nil)
         // One voice under two names is pointed out, since neither can win later.
         s = meeting(runtime, file)
@@ -431,7 +431,7 @@ enum SessionTests {
         try FileManager.default.createDirectory(at: runtime.models, withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(at: runtime.python, withDestinationURL: URL(fileURLWithPath: resources + "/python/bin/python3.13"))
         defer { try? FileManager.default.removeItem(at: home) }
-        for name in ["cohere-transcribe-2.0-Q8_0.gguf", "community-1/config.yaml", "community-1/tensors.json",
+        for name in ["cohere-transcribe-2.0-Q6_K.gguf", "community-1/config.yaml", "community-1/tensors.json",
                      "community-1/segmentation/pytorch_model.bin", "community-1/embedding/pytorch_model.bin",
                      "community-1/plda/plda.npz", "community-1/plda/xvec_transform.npz"] {
             let file = runtime.models.appendingPathComponent(name)
@@ -525,10 +525,16 @@ enum SessionTests {
         precondition(session.meeting.rows[0].text == "지난")
         words[0].text = "지난 주는 어땠어요?"
         words[0].pending = false
+        // A microphone that stands in is shown until the first one is back, whatever text arrives.
+        session.microphoneChanged(to: "내장 마이크", away: true)
         session.receive(Report(event: "transcript", rows: words, through: 6000))
+        precondition(session.standIn.contains("내장 마이크") && session.notice.isEmpty && session.micName == "내장 마이크")
+        session.microphoneChanged(to: "회의실 마이크", away: false)
+        precondition(session.standIn.isEmpty && session.notice.contains("회의실 마이크"))
+        session.microphoneChanged(to: "내장 마이크", away: true)
         precondition(session.meeting.name("s1") == "이해인")
         session.stop()
-        precondition(session.phase == .finishing)
+        precondition(session.phase == .finishing && session.standIn.isEmpty)
         session.receive(Report(event: "final", rows: words, through: 6400))
         precondition(session.phase == .finished && session.elapsed == 6400)
         precondition(session.meeting.plainText == "[00:00:00] 이해인  지난 주는 어땠어요?\n")

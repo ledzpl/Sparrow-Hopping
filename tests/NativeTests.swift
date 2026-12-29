@@ -95,6 +95,44 @@ enum NativeTests {
         print("Sound check OK, input devices \(all.count)")
     }
 
+    /// Without real devices: what is opened when a microphone disappears and returns.
+    static func microphoneChoice() {
+        // Chosen in the app. The cable gets two seconds, then the system input stands in.
+        var usb = InputChoice(wanted: "usb")
+        usb.opened("usb", present: ["usb", "mac"])
+        precondition(!usb.away && usb.step(1, present: ["usb", "mac"], standard: "mac") == .device("usb"))
+        precondition((1...4).allSatisfy { usb.step($0, present: ["mac"], standard: "mac") == .wait })
+        precondition(usb.step(5, present: ["mac"], standard: "mac") == .system)
+        usb.opened("mac", present: ["mac"])
+        precondition(usb.away && !usb.returns(present: ["mac"]) && usb.returns(present: ["usb", "mac"]))
+        // It is back but does not start. The other one goes on, and it is not tried every second.
+        precondition(usb.step(1, present: ["usb", "mac"], standard: "mac") == .device("usb"))
+        precondition(usb.step(5, present: ["usb", "mac"], standard: "mac") == .system)
+        usb.opened("mac", present: ["usb", "mac"])
+        precondition(usb.away && !usb.returns(present: ["usb", "mac"]))
+        // The one that stands in fails too. Nothing is gained by waiting.
+        precondition(usb.step(1, present: ["other"], standard: "other") == .system)
+        // Unplugged and connected again.
+        precondition(!usb.returns(present: ["mac"]) && usb.returns(present: ["usb", "mac"]))
+        usb.opened("usb", present: ["usb", "mac"])
+        precondition(!usb.away && !usb.returns(present: ["usb", "mac"]))
+
+        // Following System Settings. Another input picked there is a choice.
+        var system = InputChoice(wanted: nil)
+        system.opened("usb", present: ["usb", "mac"])
+        precondition(system.step(1, present: ["usb", "mac"], standard: "mac") == .system)
+        system.opened("mac", present: ["usb", "mac"])
+        precondition(!system.away && system.home == "mac")
+        // One that disappeared is not. It comes back whether or not macOS selects it again.
+        system.opened("usb", present: ["usb"])
+        precondition(system.away && system.returns(present: ["usb", "mac"]))
+        precondition(system.step(1, present: ["usb", "mac"], standard: "usb") == .device("mac"))
+        precondition(system.step(1, present: ["usb", "mac"], standard: "mac") == .system)
+        system.opened("mac", present: ["usb", "mac"])
+        precondition(!system.away)
+        print("Microphone that disappears, stands in and returns OK")
+    }
+
     /// Interfaces and microphone arrays often do not say where their channels are.
     static func manyChannels() throws {
         for (count, tag) in [(3, kAudioChannelLayoutTag_DiscreteInOrder | 3), (4, kAudioChannelLayoutTag_Unknown | 4),
@@ -142,6 +180,7 @@ enum NativeTests {
     }
 
     static func main() throws {
+        microphoneChoice()
         try manyChannels()
         try keyQuestions()
         soundCheck()

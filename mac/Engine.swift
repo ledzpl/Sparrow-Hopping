@@ -16,7 +16,7 @@ struct Runtime {
         let files = FileManager.default
         return files.isExecutableFile(atPath: python.path)
             && files.isReadableFile(atPath: resources.appendingPathComponent("main.py").path)
-            && ["cohere-transcribe-2.0-Q8_0.gguf", "community-1/config.yaml", "community-1/tensors.json",
+            && ["cohere-transcribe-2.0-Q6_K.gguf", "community-1/config.yaml", "community-1/tensors.json",
                 "community-1/segmentation/pytorch_model.bin", "community-1/embedding/pytorch_model.bin",
                 "community-1/plda/plda.npz", "community-1/plda/xvec_transform.npz"]
                 .allSatisfy { files.isReadableFile(atPath: models.appendingPathComponent($0).path) }

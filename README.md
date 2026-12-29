@@ -1,4 +1,4 @@
-# Sparrow Hopping 0.11.1
+# Sparrow Hopping 0.11.2
 
 [English](#english) · [한국어](#한국어)
 
@@ -45,7 +45,7 @@ If there is no **Open Anyway** button on a work Mac, your organization may not a
 - **What is kept:** every meeting. Files are in `~/Library/Containers/watson.sparrow.hopping/Data/Library/Application Support/Sparrow Hopping/Meetings`, encrypted with AES-256. The key is in your login keychain. **Without the key nothing can be opened**, so make a password-protected copy with **Settings → Key Backup** and keep it somewhere else. **Export All** under **Meetings** saves everything as readable files. The file count, sizes and dates stay visible.
 - **Coming from 0.9:** the first start copies your meetings and voices to the new place. The originals in `~/Library/Application Support/Sparrow Hopping` stay unchanged, so 0.9 still works, but new meetings do not appear there. Delete that folder yourself once everything is in place.
 - **Prompts after an update:** the app has no Apple certificate, so macOS may ask again about the microphone, the keychain key, or opening a changed app. For the key, enter your Mac password and choose **Always Allow**.
-- **If something fails:** text and sound are encrypted and saved about every 30 seconds. After a crash or power cut, the next start recovers the recording. If the speech engine stops, recording continues while it restarts. If the microphone is disconnected, recording goes on with the system microphone, and the gap is filled with silence. The app makes a sound if recording has to stop. Recording needs at least 1 GB of free space.
+- **If something fails:** text and sound are encrypted and saved about every 30 seconds. After a crash or power cut, the next start recovers the recording. If the speech engine stops, recording continues while it restarts. If the microphone is disconnected, recording goes on with the system microphone, and the gap is filled with silence. The app keeps showing which microphone is recording, and switches back when the first one is connected again. The app makes a sound if recording has to stop. Recording needs at least 1 GB of free space.
 - **Saved voices:** names and voice traits are encrypted with the same key in `~/Library/Containers/watson.sparrow.hopping/Data/Library/Application Support/Sparrow Hopping/voices.json` until you delete them. Voice traits can be sensitive personal data, so get participants' consent first.
 - **Shortcuts:** start **⌘R**, stop **⌘.**, new meeting **⌘N**, meetings **⌘L**, play or pause **⌘P**, export transcript **⌘S**, export recording **⇧⌘S**, copy transcript **⇧⌘C**, settings **⌘,**
 - **If the models do not run:** open **Settings** and click **Check** under **Built-in Models**. If files are missing, unzip the original ZIP into a new folder. **Troubleshooting → Save Log** saves error codes for whoever supports you, without names, words or sound.
@@ -109,7 +109,7 @@ UTF-8 텍스트에 시간, 화자 이름과 발언만 들어갑니다. 화면에
 ### 표시 시점과 정확도
 
 - 마이크의 소리를 16 kHz 모노로 변환합니다. 앱이 약 3초마다 최근 최대 18초를 겹쳐 분석합니다. 첫 발언은 입력 수집과 연산이 끝나면 나타납니다. Mac 성능과 부하에 따라 표시가 늦어질 수 있습니다.
-- [Cohere Transcribe 2.0 GGUF Q8_0](https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf)를 [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp/blob/v0.6.0/docs/models/cohere-v2.md)에서 고른 회의 언어, 발화 그대로 기록하는 모드, 단어별 시각으로 실행합니다. Mac의 GPU를 사용하고, GPU를 쓸 수 없으면 CPU로 계속합니다.
+- [Cohere Transcribe 2.0 GGUF Q6_K](https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf)를 [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp/blob/v0.6.0/docs/models/cohere-v2.md)에서 고른 회의 언어, 발화 그대로 기록하는 모드, 단어별 시각으로 실행합니다. Mac의 GPU를 사용하고, GPU를 쓸 수 없으면 CPU로 계속합니다.
 - [pyannote Community-1](https://huggingface.co/pyannote/speaker-diarization-community-1)의 원본 가중치와 PLDA를 사용합니다. PyTorch를 설치할 필요가 없도록 NumPy와 SciPy로 CPU 추론을 구현했습니다. PyanNet으로 발화 구간을, WeSpeaker로 목소리 특징을 구하고 pyannote의 VBx로 화자를 묶습니다. 쉼 전후의 목소리 비교, 구간 결합과 실시간 화자 추적은 이 앱의 구현이며 공식 파이프라인과 결과가 다를 수 있습니다.
 - **두 언어를 섞어 쓰는 회의**에서는 가장 많이 쓰는 언어를 고르세요. 다른 지원 언어로 말한 문장은 그 언어로 적습니다. 언어가 바뀌면 모델이 한쪽을 빠뜨리는 일이 있어, 말소리는 있는데 글자가 없는 1.2초 이상의 구간을 따로 다시 분석합니다. 한 문장에 섞인 외국어 단어, 짧은 말, 빠르게 오가는 대화는 틀리기 쉽습니다. 번역은 하지 않습니다.
 - 이름, 전문 용어, 짧은 맞장구, 먼 거리의 목소리, 다른 사람과 겹쳐 말한 내용은 잘못 기록될 수 있습니다. 한 채널에 섞인 여러 목소리를 모두 분리할 수는 없습니다. 화자가 모호한 발언은 **화자 미확인**으로 표시될 수 있습니다.
@@ -145,11 +145,11 @@ UTF-8 텍스트에 시간, 화자 이름과 발언만 들어갑니다. 화면에
 - **설정 → 문제 해결 → 기록 저장**으로 오류 기록을 파일로 만들 수 있습니다. 이름, 발언, 소리는 들어 있지 않습니다.
 - 모델이 실행되지 않으면 시작 화면 오른쪽 위 **설정**에서 내장 모델의 **점검**을 누릅니다. 파일 무결성과 두 모델의 실행을 마이크 없이 확인합니다. [점검 완료 화면](docs/checked.png). 파일이 불완전하면 원래 ZIP을 새 폴더에 다시 풀어 주세요.
 - 이전 버전의 설치 화면이나 읽기 토큰 입력란이 보인다면 이전 앱을 **⌘Q**로 종료하고 이 폴더의 **Sparrow Hopping.app**을 엽니다.
-- 마이크가 인식되지 않으면 **시스템 설정 → 개인정보 보호 및 보안 → 마이크**에서 **Sparrow Hopping**을 허용하고 **사운드 → 입력**에서 신호를 확인합니다. 회의 중에 마이크 연결이 끊기면 원래 마이크나 시스템 마이크로 녹음을 이어가고, 끊긴 동안은 무음으로 채웁니다. 20초 안에 마이크를 찾지 못하면 소리로 알리고 녹음을 마칩니다.
+- 마이크가 인식되지 않으면 **시스템 설정 → 개인정보 보호 및 보안 → 마이크**에서 **Sparrow Hopping**을 허용하고 **사운드 → 입력**에서 신호를 확인합니다. 회의 중에 마이크 연결이 끊기면 원래 마이크나 시스템 마이크로 녹음을 이어가고, 끊긴 동안은 무음으로 채웁니다. 다른 마이크로 넘어가면 그 사실을 화면 아래에 계속 표시하고, 원래 마이크를 다시 연결하면 돌아갑니다. 20초 안에 마이크를 찾지 못하면 소리로 알리고 녹음을 마칩니다.
 
 ### 개발 및 검사
 
-사용자가 앱을 열 때는 빌드 과정이 필요 없습니다. 소스에서 빌드하려면 macOS Swift SDK와 [uv](https://docs.astral.sh/uv)가 필요합니다. `bootstrap.sh`가 고정된 CPython 3.13, [해시로 고정한 패키지](engine/requirements.lock), [고정한 모델 원본](engine/assets.py)을 `.runtime`에 준비하고 SHA-256을 검사합니다. pyannote 모델은 Hugging Face에서 약관에 동의한 계정의 `HF_TOKEN`이 필요하며, 이미 받은 모델은 `--models-from 폴더`로 가져옵니다. HANJARI_PYTHON과 HANJARI_MODELS로 다른 경로를 지정할 수 있습니다. `SPARROW_IDENTITY`에 인증서 이름을 넣으면 그 인증서로 서명합니다.
+사용자가 앱을 열 때는 빌드 과정이 필요 없습니다. 소스에서 빌드하려면 macOS Swift SDK와 [uv](https://docs.astral.sh/uv)가 필요합니다. `bootstrap.sh`가 고정된 CPython 3.13, [해시로 고정한 패키지](engine/requirements.lock), [고정한 모델 원본](engine/assets.py)을 `.runtime`에 준비하고 SHA-256을 검사합니다. pyannote 모델은 Hugging Face에서 약관에 동의한 계정의 `HF_TOKEN`이 필요하며, 이미 받은 모델은 `--models-from 폴더`로 가져옵니다. HANJARI_PYTHON과 HANJARI_MODELS로 다른 경로를 지정할 수 있습니다. `SPARROW_IDENTITY`에 인증서 이름을 넣으면 앱과 그 안의 모든 프로그램을 그 인증서로 서명합니다.
 
 ~~~sh
 ./scripts/bootstrap.sh
@@ -162,7 +162,15 @@ UTF-8 텍스트에 시간, 화자 이름과 발언만 들어갑니다. 화면에
 
 검사는 실제 마이크를 열지 않습니다. 실제 모델로 전사하는 검사는 macOS가 네트워크 접근을 모두 차단한 상태에서 실행합니다([offline.sh](scripts/offline.sh)). 이 Mac에 있는 경우 pyannote 예제 녹음과 한국어 시스템 음성 미리듣기, macOS의 여러 언어 음성을 사용합니다. 시험 파일은 앱과 ZIP에 포함하지 않습니다. 패키징 단계에서 새 경로에 ZIP을 풀고 서명과 모델, Swift와 Python 통신, 실시간 결과와 UTF-8 출력을 검사합니다.
 
-`test.sh --fast`는 모델이 필요 없는 검사만 하며 [CI](.github/workflows/test.yml)에서도 실행합니다. `test-sandbox.sh`는 완성된 앱과 같은 권한으로 네트워크 차단, 기존 파일 보호, 키체인, 실제 전사를 확인합니다. 지원할 가장 느린 Mac에서는 `tests/soak.py`로 긴 회의의 처리 시간과 메모리를 재 보세요. 화자 구분을 바꿨다면 정답 라벨이 있는 실제 회의 녹음으로 `tests/speakers.py`를 실행해 전후를 비교하세요. 배포할 때는 ZIP과 함께 만들어지는 `.sha256` 파일을 같이 전달합니다.
+`test.sh --fast`는 모델이 필요 없는 검사만 하며 [CI](.github/workflows/test.yml)에서도 실행합니다. `test-sandbox.sh`는 완성된 앱과 같은 권한으로 네트워크 차단, 기존 파일 보호, 키체인, 실제 전사를 확인합니다. 지원할 가장 느린 Mac에서는 `tests/soak.py`로 긴 회의의 처리 시간과 메모리를 재 보세요. 화자 구분을 바꿨다면 정답 라벨이 있는 실제 회의 녹음으로 `tests/speakers.py`를 실행해 전후를 비교하세요. 배포할 때는 ZIP과 함께 만들어지는 `.sha256` 파일을 같이 전달합니다. CI는 macOS 26과 GitHub가 제공하는 가장 오래된 macOS 15에서 실행하므로, macOS 14는 직접 확인해야 합니다.
+
+경고 없이 열리는 앱을 배포하려면 Apple Developer ID 인증서로 빌드하고 공증을 받은 뒤 패키징합니다. `notarize.sh`는 앱을 Apple에 올립니다. `--check`를 붙이면 올리지 않고 서명만 확인합니다. 프로필은 `xcrun notarytool store-credentials`로 한 번 만들어 둡니다.
+
+~~~sh
+SPARROW_IDENTITY="Developer ID Application: 이름 (팀 ID)" ./scripts/build.sh
+SPARROW_NOTARY=프로필 ./scripts/notarize.sh
+./scripts/package.sh
+~~~
 
 한국어 음성 미리듣기 세 개가 있는 Mac에서는 다음 명령으로 30초간 실제 입력 속도를 재현할 수 있습니다. 음량 차이, 약한 잔향과 잡음을 더한 한 채널 음성을 전송하고, 여섯 발언의 화자 순서와 시각 및 임시 파일 정리를 확인합니다. 실제 회의실에서의 정확도는 마이크와 음향 조건에 따라 달라집니다.
 
