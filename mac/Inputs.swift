@@ -62,25 +62,21 @@ struct InputDevice: Identifiable, Equatable {
 
 /// Judges the sound itself. Bad placement cannot be repaired after the meeting.
 struct SoundCheck {
-    enum Verdict: Equatable { case listening, good, quiet, clipped, silent }
+    enum Verdict: Equatable { case listening, clipped, silent }
 
     private var samples = 0
-    private var top: Float = 0
     /// Loudness of the last ten seconds, one value per buffer.
     private var recent: [(at: Int, clipped: Bool, peak: Float)] = []
-    private(set) var loudest: Float = 0
 
     mutating func add(_ pcm: UnsafeBufferPointer<Float>) {
         guard !pcm.isEmpty else { return }
-        var peak: Float = 0, sum: Float = 0, full = 0
+        var peak: Float = 0, full = 0
         for x in pcm {
             let level = abs(x)
             peak = max(peak, level)
-            sum += x * x
             if level >= 0.985 { full += 1 }
         }
         samples += pcm.count
-        loudest = max(loudest, (sum / Float(pcm.count)).squareRoot())
         recent.append((samples, full >= 3, peak))
         recent.removeAll { $0.at < samples - 160_000 }
     }
@@ -90,11 +86,5 @@ struct SoundCheck {
         if recent.filter(\.clipped).count >= 3 { return .clipped }
         if samples >= 80_000, recent.allSatisfy({ $0.peak < 0.0003 }) { return .silent }
         return .listening
-    }
-
-    /// After a test in which someone surely spoke.
-    var final: Verdict {
-        if [.clipped, .silent].contains(live) { return live }
-        return loudest < 0.0056 ? .quiet : .good  // -45 dBFS
     }
 }

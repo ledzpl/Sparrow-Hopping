@@ -95,7 +95,10 @@ import SwiftUI
 
         press(",", 43)
         precondition(session.phase == .setup)
-        session.showExample()
+        session.meeting = .sample
+        // Closing an unsaved meeting would wait for an answer.
+        session.saved = true
+        session.phase = .finished
         settle()
         var requests: [AppMenu.Find] = []
         let observer = NotificationCenter.default.publisher(for: AppMenu.find).sink {

@@ -16,12 +16,11 @@ An app for Apple silicon Macs that records a meeting with one microphone and wri
 
 1. Quit any earlier version with **⌘Q**, then open **Sparrow Hopping.app**. To use it on another Mac, copy **Sparrow Hopping-macOS.zip**, unzip it and open the app inside. If macOS blocks it, see [Opening it on another Mac](#opening-it-on-another-mac).
 2. Choose the meeting room microphone under **Mic** on the start screen and place it in the middle of the table. Let everyone know you are recording.
-3. Click **Test Mic for 15 Seconds** and allow microphone access. Have two people take turns saying a sentence in Korean, check the result and the note about sound level, then click **Close Test**.
-4. Click **Start Meeting**. Leave **Max people** on **Auto** unless you know the most people who will attend.
-5. Each sparrow on the wire is a participant. Click one, such as **Speaker 1**, to enter a name. It applies to everything that speaker said in this meeting.
-6. Click **End Meeting** to turn off the mic and start the final analysis. If you cannot wait, **Finish with Live Text** keeps the text shown so far. Use the pencil beside a remark to fix its text or speaker.
-7. The transcript and recording are encrypted and kept automatically, titled with the time the meeting started. Click **Meetings** on the start screen to open, play or delete them. Search by date, name or words. Click a time in the transcript to listen from there.
-8. To use a file elsewhere, choose **Export**. Exported TXT and M4A files are **not encrypted**.
+3. Click **Start Meeting** and allow microphone access the first time. Leave **Max people** on **Auto** unless you know the most people who will attend.
+4. Each sparrow on the wire is a participant. Click one, such as **Speaker 1**, to enter a name. It applies to everything that speaker said in this meeting.
+5. Click **End Meeting** to turn off the mic and start the final analysis. If you cannot wait, **Finish with Live Text** keeps the text shown so far. Use the pencil beside a remark to fix its text or speaker.
+6. The transcript and recording are encrypted and kept automatically, titled with the time the meeting started. Click **Meetings** on the start screen to open, play or delete them. Search by date, name or words. Click a time in the transcript to listen from there.
+7. To use a file elsewhere, choose **Export**. Exported TXT and M4A files are **not encrypted**.
 
 Requires **macOS 14 or later on Apple silicon**. The models are included, so there is nothing else to install. This build is signed locally and is not notarized by Apple.
 
@@ -41,7 +40,7 @@ If there is no **Open Anyway** button on a work Mac, your organization may not a
 - **Accuracy:** names, technical terms, distant voices and people talking over each other may be transcribed incorrectly. Words appear a few seconds late and may change until the final analysis is done, so check the final transcript. A bubble with three dots marks text still being analyzed, and two overlapping bubbles mark people talking at once.
 - **Better sound:** distance matters most, so keep the microphone close to the people speaking. Prefer a built-in or USB microphone, because Bluetooth ones have lower quality and favor one person. The app warns you when the input volume is 0, the sound distorts, or no sound comes in. macOS noise removal such as Voice Isolation is not used, because it is made for calls with one speaker and can remove distant voices.
 - **Voice memory:** on by default. When you name someone who has spoken for about 3 seconds or more, the app saves their name and voice traits (256 numbers) so it can name them in later meetings. After you enter a name, the bar at the bottom tells you whether the voice was saved. If a match is not certain, click the sparrow to see a suggested name. Automatic names can be wrong. Turn this off or delete saved voices in **Settings**.
-- **What is kept:** every meeting except microphone tests. Files are in `~/Library/Application Support/Sparrow Hopping/Meetings`, encrypted with AES-256. The key is in your login keychain, so the files cannot be opened on another Mac, and they are **lost if the key is deleted**. Export anything you must not lose. The file count, sizes and dates stay visible.
+- **What is kept:** every meeting. Files are in `~/Library/Application Support/Sparrow Hopping/Meetings`, encrypted with AES-256. The key is in your login keychain, so the files cannot be opened on another Mac, and they are **lost if the key is deleted**. Export anything you must not lose. The file count, sizes and dates stay visible.
 - **Keychain prompt:** after an app update, macOS may ask whether Sparrow Hopping can use its key. Enter your Mac password and choose **Always Allow**.
 - **During a meeting:** the text is saved about every 30 seconds, but the sound is saved only after the meeting ends. If the app stops in the middle, the sound is lost.
 - **Saved voices:** names and voice traits are encrypted with the same key in `~/Library/Application Support/Sparrow Hopping/voices.json` until you delete them. A file from an earlier version is encrypted the first time you open this one, and earlier versions cannot read it afterwards. Voice traits can be sensitive personal data, so get participants' consent first.
@@ -64,12 +63,11 @@ If there is no **Open Anyway** button on a work Mac, your organization may not a
 
 1. 이전 버전이 실행 중이면 **⌘Q**로 종료합니다. 이 폴더의 **Sparrow Hopping.app**을 엽니다. 다른 위치로 옮길 때는 **Sparrow Hopping-macOS.zip** 하나를 복사한 뒤 압축을 풀어 나온 앱을 엽니다. macOS가 실행을 막으면 [다른 Mac에서 처음 열기](#다른-mac에서-처음-열기)를 따르세요.
 2. 시작 화면의 **마이크**에서 회의실 마이크를 선택하고 테이블 중앙에 놓습니다. 참석자에게 녹음 사실을 알립니다.
-3. **마이크 15초 시험**을 누르고 마이크 접근을 허용합니다. **녹음 중**이 표시되면 두 사람이 번갈아 한 문장씩 말해 보세요. 시험이 끝나면 이름과 발언, 소리 크기 안내를 확인하고 **시험 기록 닫기**를 누릅니다.
-4. **회의 시작**을 누릅니다. 아래쪽의 **최대 인원**은 기본값이 **자동**입니다. 인원수 상한을 아는 경우에만 바꿉니다.
-5. 전깃줄에 앉은 참새가 참여자입니다. **화자 1** 같은 참새를 눌러 이름을 입력합니다. 이 회의에서 같은 화자로 분류된 앞뒤 발언에 모두 적용됩니다. **이 목소리 기억하기**가 켜져 있으면 다음 회의부터 이름을 자동으로 표시합니다.
-6. **회의 종료**를 누르면 마이크가 꺼지고 최종 분석이 시작됩니다. 기다리기 어려우면 **실시간 기록으로 마치기**를 눌러 지금까지 표시된 전문을 쓸 수 있습니다. 발언 오른쪽 연필을 누르면 한 줄의 화자나 문장을 고칠 수 있습니다.
-7. 전문과 녹음은 자동으로 암호화해 보관하며, 제목은 **2026년 12월 30일 14시 12분**처럼 회의 시작 시각입니다. 시작 화면의 **회의록**에서 날짜, 이름, 발언으로 찾아 다시 열고, 듣고, 삭제할 수 있습니다. 발언의 시각을 누르면 그 부분부터 재생합니다.
-8. 다른 곳에서 쓸 파일이 필요하면 **내보내기**를 누릅니다. 내보낸 TXT와 M4A는 **암호화되지 않습니다**.
+3. **회의 시작**을 누르고, 처음이면 마이크 접근을 허용합니다. 아래쪽의 **최대 인원**은 기본값이 **자동**입니다. 인원수 상한을 아는 경우에만 바꿉니다.
+4. 전깃줄에 앉은 참새가 참여자입니다. **화자 1** 같은 참새를 눌러 이름을 입력합니다. 이 회의에서 같은 화자로 분류된 앞뒤 발언에 모두 적용됩니다. **이 목소리 기억하기**가 켜져 있으면 다음 회의부터 이름을 자동으로 표시합니다.
+5. **회의 종료**를 누르면 마이크가 꺼지고 최종 분석이 시작됩니다. 기다리기 어려우면 **실시간 기록으로 마치기**를 눌러 지금까지 표시된 전문을 쓸 수 있습니다. 발언 오른쪽 연필을 누르면 한 줄의 화자나 문장을 고칠 수 있습니다.
+6. 전문과 녹음은 자동으로 암호화해 보관하며, 제목은 **2026년 12월 30일 14시 12분**처럼 회의 시작 시각입니다. 시작 화면의 **회의록**에서 날짜, 이름, 발언으로 찾아 다시 열고, 듣고, 삭제할 수 있습니다. 발언의 시각을 누르면 그 부분부터 재생합니다.
+7. 다른 곳에서 쓸 파일이 필요하면 **내보내기**를 누릅니다. 내보낸 TXT와 M4A는 **암호화되지 않습니다**.
 
 앱에 두 모델과 실행 환경이 들어 있습니다. 첫 실행부터 인터넷, Hugging Face 토큰, Homebrew, uv 또는 별도 Python 설치가 필요 없습니다. **Apple Silicon 칩이 탑재된 macOS 14 이상**에서 사용합니다. 이 빌드는 로컬 임시 서명으로 만들었으며 Apple 공증을 받지 않았습니다.
 
@@ -83,7 +81,7 @@ Apple 공증을 받지 않은 앱이라 처음 열 때 macOS가 막을 수 있�
 
 회사에서 관리하는 Mac에 **그래도 열기**가 보이지 않으면 조직에서 막았을 수 있으니 IT 담당자에게 문의하세요.
 
-[실시간 표시 예시](docs/live.png) · [회의록 목록](docs/library.png) · [예시 전문](docs/example.png) · [내장 모델 화면](docs/setup.png)
+[실시간 표시 예시](docs/live.png) · [회의록 목록](docs/library.png) · [회의 전문](docs/transcript.png) · [내장 모델 화면](docs/setup.png)
 
 ### 화면 읽는 법
 
@@ -116,7 +114,7 @@ UTF-8 텍스트에 시간, 화자 이름과 발언만 들어갑니다. 화면에
 
 - 가장 큰 차이는 거리에서 납니다. 말하는 사람들과 가깝게 놓으세요.
 - 내장 또는 USB 마이크를 권합니다. 블루투스 마이크는 음질이 낮고 한 사람의 목소리에 맞춰져 있어, 선택하면 안내를 표시합니다.
-- 입력 음량이 0이거나, 소리가 찢어지거나, 들어오지 않으면 알려 줍니다. 15초 시험이 끝나면 소리가 작은지도 알려 줍니다.
+- 입력 음량이 0이거나, 소리가 찢어지거나, 들어오지 않으면 알려 줍니다.
 - macOS의 음성 분리 같은 소음 제거는 쓰지 않습니다. 통화하는 한 사람에게 맞춘 기능이라 멀리 있는 참석자의 목소리를 지울 수 있습니다.
 - 녹음 중에는 Mac이 저절로 잠들지 않습니다. 덮개를 닫으면 잠들 수 있습니다.
 
@@ -131,7 +129,7 @@ UTF-8 텍스트에 시간, 화자 이름과 발언만 들어갑니다. 화면에
 
 ### 보관과 문제 해결
 
-- 녹음과 전사는 이 Mac에서 처리합니다. 마이크 시험을 뺀 모든 회의를 `~/Library/Application Support/Sparrow Hopping/Meetings`에 AES-256으로 암호화해 보관합니다. 파일 개수, 크기, 날짜는 암호화와 관계없이 보입니다.
+- 녹음과 전사는 이 Mac에서 처리합니다. 모든 회의를 `~/Library/Application Support/Sparrow Hopping/Meetings`에 AES-256으로 암호화해 보관합니다. 파일 개수, 크기, 날짜는 암호화와 관계없이 보입니다.
 - 암호 키는 로그인 키체인에 있습니다. 그래서 파일만 다른 Mac에 복사하면 열 수 없고, **키가 지워지면 회의록을 되살릴 수 없습니다**. 잃으면 안 되는 회의는 내보내 두세요.
 - 앱을 업데이트한 뒤 macOS가 키체인 접근을 물을 수 있습니다. Mac 암호를 입력하고 **항상 허용**을 누르세요.
 - 녹음 중 임시 파일은 암호화하지 않지만, 만든 직후 이름이 제거되어 앱이 비정상 종료되어도 남지 않습니다. 임시 공간은 1시간당 약 350 MB가 필요합니다.

@@ -32,7 +32,7 @@ struct Dock: View {
         case .live: return L("녹음 중", "Recording")
         case .loading: return L("준비 중", "Preparing")
         case .finishing: return L("최종 분석 중", "Final analysis")
-        case .finished: return session.trial ? L("시험 종료", "Test ended") : keptState
+        case .finished: return keptState
         default: return L("마이크 꺼짐", "Mic off")
         }
     }
@@ -52,7 +52,6 @@ struct Dock: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 14) {
                     Meter(clock: session.clock)
-                    if session.trial { TimeLeft(clock: session.clock) }
                     if !session.meeting.rows.isEmpty {
                         Toggle(isOn: $follow) {
                             Label(follow ? L("최신 발언 따라가는 중", "Following latest") : L("최신 발언으로", "Follow latest"),
@@ -85,7 +84,6 @@ struct Dock: View {
     private var footnote: String {
         if session.book.saveFailed { return L("목소리를 저장하지 못했습니다. 저장 공간과 폴더 접근 권한을 확인해 주세요.", "Couldn't save the voice. Check free space and folder permissions.") }
         if !session.notice.isEmpty { return session.notice }
-        if session.trial, session.phase == .finished, let advice = session.soundAdvice { return advice }
         if session.phase == .loading { return session.input?.name ?? L("기본 마이크", "Default microphone") }
         if session.phase == .finished, let recording = session.recording, recording.incomplete {
             let until = timestamp(recording.milliseconds)
@@ -99,7 +97,7 @@ struct Dock: View {
         switch session.phase {
         case .live:
             Button { session.stop() } label: {
-                Label(session.trial ? L("시험 종료", "End Test") : L("회의 종료", "End Meeting"), systemImage: "stop.fill")
+                Label(L("회의 종료", "End Meeting"), systemImage: "stop.fill")
             }.buttonStyle(Action(recording: true))
                 .help(L("녹음 종료 ⌘.", "Stop recording ⌘."))
         case .loading:
@@ -111,14 +109,12 @@ struct Dock: View {
             Button(L("실시간 기록으로 마치기", "Finish with Live Text")) { session.finishNow() }.buttonStyle(Outline())
                 .help(L("최종 분석을 멈추고 지금 보이는 전문을 씁니다. 화자와 문장이 덜 정확할 수 있습니다.", "Stops the final analysis and keeps the text shown now. Speakers and words may be less accurate."))
                 .padding(.trailing, 6)
-        case .example:
-            Button(L("예시 닫기", "Close Example")) { session.reset() }.buttonStyle(Action())
         default:
             HStack(spacing: 8) {
                 if session.opened {
                     Button(L("목록으로", "All Meetings")) { session.closeOpened() }.buttonStyle(Action())
                 } else {
-                    Button(session.trial ? L("시험 기록 닫기", "Close Test") : L("새 회의", "New Meeting")) { session.reset() }
+                    Button(L("새 회의", "New Meeting")) { session.reset() }
                         .buttonStyle(Action()).disabled(session.keepingAudio)
                 }
             }
@@ -176,15 +172,6 @@ private struct FollowStyle: ToggleStyle {
 
 // Only views observing the clock redraw with every microphone buffer.
 
-private struct TimeLeft: View {
-    @ObservedObject var clock: Clock
-    var body: some View {
-        let remaining = max(0, 15 - clock.elapsed / 1000)
-        Text(L("\(remaining)초 남음", "\(remaining)s left")).monospacedDigit()
-            .font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.stopRed).fixedSize()
-    }
-}
-
 private struct Elapsed: View {
     @ObservedObject var clock: Clock
     var body: some View {
@@ -220,9 +207,7 @@ private struct LiveNote: View {
         let text: String
         if !session.notice.isEmpty { text = session.notice }
         else if let advice = session.soundAdvice { text = advice }
-        else if session.trial {
-            text = L("시험 녹음은 15초 후 자동으로 끝납니다.", "The test recording ends after 15 seconds.")
-        } else if delay >= 12 {
+        else if delay >= 12 {
             text = L("약 \(delay)초 전까지 처리했습니다. 종료 후 전체 녹음을 다시 확인합니다.", "Processed up to about \(delay) seconds ago. The full recording is checked again at the end.")
         } else {
             text = session.voiceNote ?? L("최근 발언과 화자는 분석 중에 바뀔 수 있습니다.", "Recent words and speakers may change during analysis.")

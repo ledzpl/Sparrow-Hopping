@@ -11,9 +11,6 @@ struct Setup: View {
     var body: some View {
         VStack(spacing: 0) {
             WindowBar(title: L("설정", "Settings"), privacy: false) {
-                Button { session.showExample() } label: {
-                    Label(L("예시 회의 보기", "See an Example"), systemImage: "play.circle")
-                }.buttonStyle(BarButton()).disabled(busy)
                 if session.installed {
                     Button(L("완료", "Done")) { session.reset() }.buttonStyle(Action(compact: true))
                         .disabled(busy).keyboardShortcut(.defaultAction)

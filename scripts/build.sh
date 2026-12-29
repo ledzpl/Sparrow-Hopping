@@ -23,12 +23,22 @@ codesign --verify --deep --strict "$bundle"
 mkdir -p "$stage/empty-home"
 env -i HOME="$stage/empty-home" PATH=/usr/bin:/bin "$resources/python/bin/python3.13" \
     -I -B -u "$resources/engine/main.py" check "$resources/models"
+previous=""
 if [ -e "$dest" ]; then
     if [ "$(plutil -extract CFBundleIdentifier raw "$dest/Contents/Info.plist")" != "local.hanjari.meeting" ]; then
         echo "기존 파일 이름을 확인해 주세요." >&2
         exit 1
     fi
-    mv "$dest" ".build/previous-$(date +%s)-$$.app"
+    previous=".build/previous-$(date +%s)-$$.app"
+    mv "$dest" "$previous"
 fi
 mv "$bundle" "$dest"
+# Each copy holds the models (2.3 GB). Once the new app is in place, keep only the one it replaced.
+if [ -n "$previous" ]; then
+    for old in .build/previous-*.app; do
+        [ "$old" = "$previous" ] && continue
+        [ "$(plutil -extract CFBundleIdentifier raw "$old/Contents/Info.plist" 2>/dev/null)" = "local.hanjari.meeting" ] || continue
+        rm -rf -- "$old" || echo "이전 앱을 지우지 못했습니다.  $old" >&2
+    done
+fi
 echo "완료  $PWD/$dest"

@@ -6,7 +6,7 @@ import AppKit
     enum Find { case show, next, previous }
     static let find = Notification.Name("SparrowHoppingFind")
     private enum Command: Int {
-        case settings, new, start, test, example, stop, meetings, play
+        case settings, new, start, stop, meetings, play
         case transcript, recording, copy, find, next, previous
     }
 
@@ -30,11 +30,9 @@ import AppKit
         let meeting = NSMenu(title: L("회의", "Meeting"))
         add(.new, to: meeting, L("새 회의", "New Meeting"), "n")
         add(.start, to: meeting, L("회의 시작", "Start Meeting"), "r")
-        add(.test, to: meeting, L("마이크 15초 시험", "Test Mic for 15 Seconds"))
         add(.stop, to: meeting, L("녹음 종료", "Stop Recording"), ".")
         meeting.addItem(.separator())
         add(.meetings, to: meeting, L("회의록 보기", "Show Meetings"), "l")
-        add(.example, to: meeting, L("예시 회의 보기", "See an Example"))
         add(.play, to: meeting, L("재생 또는 일시 정지", "Play or Pause"), "p")
         meeting.addItem(.separator())
         add(.transcript, to: meeting, L("전문 내보내기…", "Export Transcript…"), "s")
@@ -76,10 +74,9 @@ import AppKit
         let finished = session.phase == .finished
         let hasText = !session.meeting.rows.isEmpty
         switch command {
-        case .start, .test, .settings: return idle
-        case .example: return idle || session.phase == .setup
+        case .start, .settings: return idle
         case .stop: return session.phase == .live
-        case .new: return !session.keepingAudio && (session.phase == .example || (finished && !session.opened))
+        case .new: return !session.keepingAudio && finished && !session.opened
         case .meetings: return idle || session.opened
         case .play: return finished && session.hasRecording
         case .recording: return finished && session.hasRecording && !session.exporting
@@ -95,8 +92,6 @@ import AppKit
         case .settings: session.error = ""; session.phase = .setup
         case .new: session.reset()
         case .start: session.start()
-        case .test: session.start(trial: true)
-        case .example: session.showExample()
         case .stop: session.stop()
         case .meetings: session.opened ? session.closeOpened() : session.showLibrary()
         case .play: session.togglePlayback()

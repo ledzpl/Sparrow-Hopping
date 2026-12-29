@@ -141,10 +141,8 @@ struct MeetingView: View {
     }
 
     var title: String {
-        if session.trial { return L("마이크 시험", "Microphone Test") }
         switch session.phase {
         case .idle: return AppName.display
-        case .example: return L("예시 회의", "Example Meeting")
         default: return session.phase == .finished ? session.title ?? L("회의 전문", "Meeting Transcript") : L("회의 전문", "Meeting Transcript")
         }
     }
@@ -164,7 +162,7 @@ struct MeetingView: View {
                                    continues: index > 0 && snapshot.rows[index - 1].speaker == row.speaker,
                                    marked: target == index || (session.phase == .live && follow && index == snapshot.rows.count - 1), heard: session.playingRow == index,
                                    size: readingSize, query: query,
-                                   canEdit: [.finished, .example].contains(session.phase),
+                                   canEdit: session.phase == .finished,
                                    play: session.phase == .finished && session.hasRecording ? { session.play(from: row.start) } : nil,
                                    rename: { editing = EditorChoice(uid: row.speaker) },
                                    correct: { editing = EditorChoice(uid: row.speaker, index: index, speech: row) })

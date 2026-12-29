@@ -57,9 +57,9 @@ enum NativeTests {
             }
             return check
         }
-        precondition(judge(0.2).live == .listening && judge(0.2).final == .good)
-        precondition(judge(0.004).live == .listening && judge(0.004).final == .quiet)
-        precondition(judge(3).live == .clipped && judge(3).final == .clipped)
+        precondition(judge(0.2).live == .listening)
+        precondition(judge(0.004).live == .listening)
+        precondition(judge(3).live == .clipped)
         precondition(judge(0).live == .silent && judge(0, seconds: 3).live == .listening)
         // Old clipping is forgiven after ten seconds.
         var check = judge(3)

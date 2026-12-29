@@ -5,7 +5,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum Phase {
-    case setup, checking, idle, loading, live, finishing, finished, example, library
+    case setup, checking, idle, loading, live, finishing, finished, library
 
     var active: Bool { [.loading, .live, .finishing, .checking].contains(self) }
 }
@@ -30,7 +30,6 @@ final class Session: ObservableObject {
     @Published var error = ""
     @Published var notice = ""
     @Published var limit = 0
-    @Published var trial = false
     @Published var micName = ""
     @Published var copied = false
     @Published var permissionMissing = false
@@ -59,7 +58,6 @@ final class Session: ObservableObject {
         didSet { UserDefaults.standard.set(inputID, forKey: "input") }
     }
     @Published private(set) var sound = SoundCheck.Verdict.listening
-    private var lastCheck = SoundCheck()
     private var awake: NSObjectProtocol?
     private let library: Library?
     private var audioKept = false
@@ -78,7 +76,7 @@ final class Session: ObservableObject {
     private var sessionID = UUID()
     /// Something would be lost for good. Without any text, the sound is all there is.
     var hasEdits: Bool {
-        guard phase != .example, !trial, ![.saving, .saved].contains(keeping) else { return false }
+        guard ![.saving, .saved].contains(keeping) else { return false }
         // An exported transcript does not replace the sound.
         let sound = recording != nil && hasRecording && !recordingSaved && !audioKept
         return sound || (!meeting.rows.isEmpty && !saved)
@@ -145,8 +143,6 @@ final class Session: ObservableObject {
         switch sound {
         case .clipped: return L("소리가 너무 커서 찢어집니다. 마이크를 멀리 두거나 입력 음량을 낮추세요.", "The sound is too loud and distorts. Move the mic away or lower the input volume.")
         case .silent: return L("소리가 들어오지 않습니다. 마이크와 입력 음량을 확인하세요.", "No sound is coming in. Check the microphone and input volume.")
-        case .quiet: return L("소리가 작습니다. 마이크를 더 가까이 두거나 입력 음량을 높이세요.", "The sound is quiet. Move the mic closer or raise the input volume.")
-        case .good: return L("소리 크기가 적당합니다.", "The sound level is good.")
         case .listening: return nil
         }
     }
@@ -159,21 +155,6 @@ final class Session: ObservableObject {
             ProcessInfo.processInfo.endActivity(awake)
             self.awake = nil
         }
-    }
-
-    func showExample() {
-        guard !phase.active else { return }
-        phase = .example
-        meeting = .sample
-        recording = nil
-        forgetKeeping()
-        clearVoices()
-        elapsed = 33200
-        through = elapsed
-        error = ""
-        notice = ""
-        saved = false
-        trial = false
     }
 
     func reset() {
@@ -197,7 +178,6 @@ final class Session: ObservableObject {
         recordingSaved = false
         progress = 0
         copied = false
-        trial = false
         micName = ""
         permissionMissing = false
         clock.meter = Clock.silence
@@ -213,9 +193,8 @@ final class Session: ObservableObject {
         engine?.start(mode: "check")
     }
 
-    func start(trial: Bool = false) {
+    func start() {
         guard phase == .idle else { return }
-        self.trial = trial
         error = ""
         notice = ""
         permissionMissing = false
@@ -228,7 +207,6 @@ final class Session: ObservableObject {
                 guard let self, self.sessionID == id, self.phase == .loading else { return }
                 guard permitted else {
                     self.phase = .idle
-                    self.trial = false
                     self.error = L("시스템 설정에서 \(AppName.display)의 마이크 접근을 허용해 주세요.", "Allow \(AppName.display) to use the microphone in System Settings.")
                     self.permissionMissing = true
                     return
@@ -256,14 +234,11 @@ final class Session: ObservableObject {
         recordingSaved = false
         progress = 0
         sound = .listening
-        lastCheck = SoundCheck()
         let input = Microphone(writer: writer, recording: recording) { [weak self] ms, value, check in
             guard let self, self.sessionID == id, [.live, .finishing].contains(self.phase) else { return }
             self.elapsed = ms
-            self.lastCheck = check
             if self.sound != check.live { self.sound = check.live }
             self.clock.meter = Array(self.clock.meter.dropFirst()) + [value]
-            if self.trial && ms >= 15000 { self.stop() }
         } onError: { [weak self] message in
             guard let self, self.sessionID == id else { return }
             self.error = message
@@ -282,7 +257,6 @@ final class Session: ObservableObject {
             self.error = error.localizedDescription
             shutdown()
             recording = nil
-            trial = false
             phase = .idle
         }
     }
@@ -293,7 +267,7 @@ final class Session: ObservableObject {
         status = L("전체 녹음으로 화자와 발언을 다시 맞추고 있습니다.", "Matching speakers and words again using the full recording.")
         mic?.stop()
         mic = nil
-        sound = trial ? lastCheck.final : .listening
+        sound = .listening
         // The live text is safe from here on, whatever the final pass does.
         keep(audio: false)
     }
@@ -313,7 +287,7 @@ final class Session: ObservableObject {
 
     /// Store or update this meeting. The sound is added once, when it is complete.
     private func keep(audio: Bool) {
-        guard let library, !trial, let started, [.live, .finishing, .finished].contains(phase),
+        guard let library, let started, [.live, .finishing, .finished].contains(phase),
               !meeting.rows.isEmpty || (recording?.samples ?? 0) > 0 || opened else { return }
         let id = meetingID
         var record = Record(id: id, started: started, length: elapsed, meeting: meeting)
@@ -512,7 +486,7 @@ final class Session: ObservableObject {
             status = ""
             shutdown()
             if checking { phase = .setup }
-            else if !meeting.rows.isEmpty || (!trial && (recording?.samples ?? 0) > 0) {
+            else if !meeting.rows.isEmpty || (recording?.samples ?? 0) > 0 {
                 phase = .finished
                 keep(audio: true)
             }
@@ -520,7 +494,6 @@ final class Session: ObservableObject {
             if phase == .idle {
                 elapsed = 0
                 through = 0
-                trial = false
                 recording = nil
                 clock.meter = Clock.silence
             }
@@ -567,7 +540,7 @@ final class Session: ObservableObject {
 
     /// What happened to the voices of the people named in this meeting.
     var voiceNote: String? {
-        guard phase != .example, !opened else { return nil }
+        guard !opened else { return nil }
         let named = meeting.participants.filter { remembering.contains($0) && meeting.names[$0] != nil }
         guard !named.isEmpty else { return nil }
         if !book.enabled {
@@ -630,7 +603,7 @@ final class Session: ObservableObject {
     }
 
     func correct(_ index: Int, to id: String, text: String) {
-        guard [.finished, .example].contains(phase), meeting.rows.indices.contains(index) else { return }
+        guard phase == .finished, meeting.rows.indices.contains(index) else { return }
         let text = Meeting.singleLine(text)
         guard !text.isEmpty else { return }
         meeting.rows[index].speaker = id
@@ -660,8 +633,7 @@ final class Session: ObservableObject {
 
     func saveRecording() {
         guard hasRecording, !exporting,
-              let url = destination(trial ? L("마이크 시험 녹음", "Microphone Test Recording") : L("회의 녹음", "Meeting Recording"),
-                                    .mpeg4Audio) else { return }
+              let url = destination(L("회의 녹음", "Meeting Recording"), .mpeg4Audio) else { return }
         exportRecording(to: url)
     }
 
@@ -685,7 +657,7 @@ final class Session: ObservableObject {
 
     func save() {
         guard !meeting.rows.isEmpty else { return }
-        let title = trial ? L("마이크 시험", "Microphone Test") : phase == .example ? L("예시 전문", "Example Transcript") : (phase == .finished ? L("회의 전문", "Meeting Transcript") : L("실시간 기록", "Live Transcript"))
+        let title = phase == .finished ? L("회의 전문", "Meeting Transcript") : L("실시간 기록", "Live Transcript")
         guard let url = destination(title, .plainText) else { return }
         do {
             try meeting.plainText.write(to: url, atomically: true, encoding: .utf8)

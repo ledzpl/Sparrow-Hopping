@@ -83,7 +83,7 @@ struct Editor: View {
         }
         if uid == "new" {
             nameField
-            if session.book.enabled && session.phase != .example && !session.opened {
+            if session.book.enabled && !session.opened {
                 Text(L("여기서 추가한 이름은 목소리를 저장하지 않습니다.", "No voice traits are saved for a name added here."))
                     .font(.system(size: 12)).foregroundStyle(Color.secondaryInk)
             }
@@ -106,7 +106,7 @@ struct Editor: View {
         Text(L("이번 회의에서 이 화자의 모든 발언에 적용됩니다. 이름을 지우면 기본 번호로 돌아갑니다.",
                "This name applies to all of this speaker’s remarks in this meeting. Clear it to restore the speaker number."))
             .fixedSize(horizontal: false, vertical: true).lineSpacing(3).foregroundStyle(Color.secondaryInk)
-        if !session.opened && session.phase != .example {
+        if !session.opened {
             if session.book.enabled {
                 VStack(alignment: .leading, spacing: 7) {
                     Toggle(L("이 목소리 기억하기", "Remember this voice"), isOn: $remember)

@@ -281,14 +281,6 @@ enum SessionTests {
             f.recordingSaved = audio
             precondition(f.hasEdits == !(text && audio))
         }
-
-        // A microphone test is never kept.
-        s.phase = .live
-        s.trial = true
-        s.keep(sound, since: began)
-        s.receive(Report(event: "final", rows: [other], through: 3000))
-        library.queue.sync {}
-        precondition(files().count == 1 && s.keeping == .none)
         print("Encrypted meetings: refused key, keeping, list, playback copy, edits, tampering and deletion OK")
     }
 
@@ -331,8 +323,8 @@ enum SessionTests {
         let runtime = Runtime(home: scratch)
         let session = Session(runtime)
         precondition(session.phase == .setup && !session.installed)
-        session.showExample()
-        precondition(session.meeting.rows.count == 7 && session.phase == .example)
+        session.meeting = .sample
+        session.phase = .finished
         session.rename("s1", to: "오세진")
         precondition(session.meeting.plainText.components(separatedBy: "오세진").count == 4)
         session.correct(0, to: "s2", text: "화자와 문장 수정")
@@ -341,6 +333,7 @@ enum SessionTests {
         precondition(session.meeting.plainText.hasPrefix("[00:00:01] 이준호  화자와 문장 수정\n"))
         session.correct(0, to: "s3", text: "\t  \n")
         precondition(session.meeting.rows[0].speaker == "s2")
+        session.saved = true
         session.reset()
         precondition(session.phase == .setup && session.meeting.rows.isEmpty && session.meeting.names.isEmpty)
         session.phase = .live
@@ -364,13 +357,13 @@ enum SessionTests {
         session.receive(Report(event: "transcript", rows: words, through: 3000))
         session.receive(Report(event: "error", message: "처리 오류"))
         precondition(session.meeting.rows == words && session.phase == .finished && session.error == "처리 오류")
-        session.trial = true
+        session.saved = true
         session.reset()
-        precondition(session.phase == .setup && session.meeting.rows.isEmpty && session.trial == false)
+        precondition(session.phase == .setup && session.meeting.rows.isEmpty)
         try recordingAndEarlyFinish(runtime, scratch.appendingPathComponent("sound"))
         try sealedVoices(scratch.appendingPathComponent("sealed"))
         try meetingLibrary(runtime, scratch.appendingPathComponent("library"))
         try voiceMemory(runtime, scratch.appendingPathComponent("voices.json"))
-        print("First run, preview, global names, single-row edits, reset and failure recovery OK")
+        print("First run, global names, single-row edits, reset and failure recovery OK")
     }
 }

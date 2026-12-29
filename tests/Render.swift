@@ -88,8 +88,11 @@ private final class SnapshotWindow: MeetingWindow {
         session.error = L("Cohere 음성 인식 파일이 없거나 불완전합니다. Sparrow Hopping ZIP을 다시 풀어 주세요.",
                           "The Cohere speech recognition file is missing or incomplete. Unzip Sparrow Hopping again.")
         try snapshot(MainView(session: session), "setup-error", minimum)
-        session.showExample()
-        try snapshot(MainView(session: session), "example", standard)
+        session.error = ""
+        session.meeting = .sample
+        session.elapsed = 33200
+        session.through = 33200
+        session.phase = .finished
         try snapshot(MainView(session: session), "search", standard, search: L("입구", "entrance"))
         try snapshot(MainView(session: session), "search-split", split, dark: true, search: L("입구", "entrance"))
         try snapshot(MainView(session: session), "search-contrast", standard, contrast: true, search: L("민서", "Minseo"))
@@ -109,12 +112,8 @@ private final class SnapshotWindow: MeetingWindow {
         try snapshot(MainView(session: session), "live", standard)
         try snapshot(MainView(session: session), "live-dark", standard, dark: true)
         try snapshot(MainView(session: session), "live-split", split)
-        session.trial = true
-        session.meeting.rows = Array(session.meeting.rows.prefix(2))
-        session.elapsed = 13000
-        session.through = 12000
-        try snapshot(MainView(session: session), "trial", minimum)
-        try snapshot(MainView(session: session), "trial-split", split)
+        // Closing an unsaved meeting would wait for an answer.
+        session.saved = true
         session.reset()
         session.phase = .idle
         session.phase = .loading
@@ -181,7 +180,9 @@ private final class SnapshotWindow: MeetingWindow {
         try snapshot(MainView(session: crowd), "crowd-split", split)
         try snapshot(MainView(session: crowd), "crowd-search", split, search: "00:59:42")
         try snapshot(Editor(session: known, choice: EditorChoice(uid: "s3")), "remember", NSSize(width: 460, height: 400))
-        session.showExample()
+        session.meeting = .sample
+        session.elapsed = 33200
+        session.through = 33200
         session.phase = .finishing
         session.progress = 0.42
         session.status = L("전체 녹음으로 화자와 발언을 다시 맞추고 있습니다.", "Matching speakers and words again using the full recording.")

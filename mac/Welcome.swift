@@ -45,15 +45,6 @@ struct Welcome: View {
                         }
                         .buttonStyle(Action(large: true))
                         .help(L("회의 시작 ⌘R", "Start meeting ⌘R")).padding(.top, alert && short ? 4 : alert || short ? 14 : 26)
-                        HStack(spacing: 8) {
-                            Button { session.start(trial: true) } label: {
-                                Label(L("마이크 15초 시험", "Test Mic for 15 Seconds"), systemImage: "waveform")
-                            }.buttonStyle(Tool())
-                            Rule(vertical: true).frame(height: 14)
-                            Button { session.showExample() } label: {
-                                Label(L("예시 회의 보기", "See an Example"), systemImage: "play.circle")
-                            }.buttonStyle(Tool())
-                        }.padding(.top, alert || short ? 8 : 15)
                     }
                     Spacer(minLength: 8)
                     if idle { LocalOnly(expanded: true).padding(.bottom, area.size.height < 620 ? 12 : 22) }
@@ -74,7 +65,7 @@ struct Welcome: View {
 
     private var title: String {
         switch session.phase {
-        case .live: return session.trial ? L("번갈아 이야기해 보세요", "Take turns speaking") : L("듣고 있어요", "Listening")
+        case .live: return L("듣고 있어요", "Listening")
         case .loading: return L("회의를 준비하고 있어요", "Getting ready")
         case .finishing: return L("녹음이 끝났어요", "Recording finished")
         case .finished: return L("인식된 발언이 없습니다", "No speech was recognized")
@@ -84,7 +75,7 @@ struct Welcome: View {
 
     private var detail: String {
         switch session.phase {
-        case .live: return session.trial ? L("두 사람이 한국어로 한 문장씩 말해 보세요. 15초 뒤 녹음이 끝납니다.", "Have two people say a sentence each in Korean. Recording ends after 15 seconds.") : L("말씀하시면 몇 초 뒤에 화자별 발언이 표시됩니다.", "Korean speech appears here by speaker after a few seconds.")
+        case .live: return L("말씀하시면 몇 초 뒤에 화자별 발언이 표시됩니다.", "Korean speech appears here by speaker after a few seconds.")
         case .loading, .finishing: return session.status
         case .finished: return L("시스템 설정에서 마이크와 입력 음량을 확인해 주세요.", "Check the microphone and input volume in System Settings.")
         default: return L("마이크를 테이블 가운데에 놓고 참석자에게 녹음 사실을 알려 주세요.",
