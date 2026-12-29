@@ -8,7 +8,7 @@ struct Welcome: View {
     var body: some View {
         GeometryReader { area in
             let idle = session.phase == .idle
-            let alert = !session.error.isEmpty || (idle && session.inputAdvice != nil)
+            let alert = !session.error.isEmpty || !session.recovered.isEmpty || (idle && session.inputAdvice != nil)
             let short = area.size.height < 568
             let desired = area.size.height * (idle ? 0.33 : 0.43) + max(0, area.size.height - 680) * 0.23
             let perch = max(93, min(area.size.width * 0.55, desired - (alert ? 54 : 0) - (idle && short ? 34 : 0)))
@@ -33,6 +33,11 @@ struct Welcome: View {
                         }
                     }
                     MeetingProblem(session: session).frame(maxWidth: 760)
+                    if idle && session.error.isEmpty && !session.recovered.isEmpty {
+                        Label(session.recovered, systemImage: "checkmark.circle.fill")
+                            .font(.system(size: 13, weight: .medium)).foregroundStyle(Color.leaf).multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 24).padding(.top, 12)
+                    }
                     if idle {
                         Button { session.start() } label: {
                             HStack(spacing: 10) {

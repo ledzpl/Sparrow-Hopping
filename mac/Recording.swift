@@ -6,9 +6,11 @@ import Foundation
 /// library keeps an encrypted copy, and an export a readable one.
 final class Recording {
     private let file: FileHandle
-    private let lock = NSLock()
+    /// Also wakes the feeder that is waiting for more.
+    private let lock = NSCondition()
     private var written = 0
     private var broken = false
+    private var ended = false
 
     init?() {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -25,12 +27,13 @@ final class Recording {
     var incomplete: Bool { lock.withLock { broken } }
 
     /// Takes the same Float32 samples the engine gets and keeps them as 16 bit.
-    func append(_ pcm: Data) {
+    @discardableResult
+    func append(_ pcm: Data) -> Bool {
         let small = pcm.withUnsafeBytes { raw in
-            raw.bindMemory(to: Float.self).map { Int16(max(-1, min(1, $0.isFinite ? $0 : 0)) * 32767) }
+            raw.bindMemory(to: Float.self).map { Int16((max(-1, min(1, $0.isFinite ? $0 : 0)) * 32767).rounded()) }
         }
-        lock.withLock {
-            guard !broken else { return }
+        return lock.withLock {
+            guard !broken, !ended else { return false }
             let done = small.withUnsafeBytes { raw -> Bool in
                 var sent = 0
                 while sent < raw.count {
@@ -41,6 +44,43 @@ final class Recording {
                 return true
             }
             if done { written += small.count } else { broken = true }
+            lock.broadcast()
+            return done
+        }
+    }
+
+    /// Nothing more will come. Whoever reads along can stop at the end.
+    func finish() {
+        lock.withLock {
+            ended = true
+            lock.broadcast()
+        }
+    }
+
+    func wait(past at: Int, timeout: TimeInterval) -> (available: Int, ended: Bool) {
+        lock.withLock {
+            if written <= at && !ended { _ = lock.wait(until: Date(timeIntervalSinceNow: timeout)) }
+            return (written, ended)
+        }
+    }
+
+    /// 16 bit samples as they are on disk.
+    func raw(at: Int, count: Int) -> Data? {
+        var data = Data(count: count * 2)
+        let read = data.withUnsafeMutableBytes { pread(file.fileDescriptor, $0.baseAddress!, count * 2, off_t(at * 2)) }
+        return read == count * 2 ? data : nil
+    }
+
+    func floats(at: Int, count: Int) -> Data? {
+        raw(at: at, count: count).map { data in
+            data.withUnsafeBytes { $0.bindMemory(to: Int16.self).map { Float($0) / 32767 } }.withUnsafeBytes { Data($0) }
+        }
+    }
+
+    /// Adds back what `raw` returned earlier.
+    func append(raw data: Data) {
+        data.withUnsafeBytes { bytes in
+            _ = append(bytes.bindMemory(to: Int16.self).map { Float($0) / 32767 }.withUnsafeBytes { Data($0) })
         }
     }
 

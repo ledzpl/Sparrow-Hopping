@@ -11,6 +11,16 @@ struct Speech: Codable, Identifiable, Equatable {
     var id: String { "\(start)-\(end)-\(speaker)" }
 }
 
+extension Speech {
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(start: try values.decode(Int.self, forKey: .start), end: try values.decode(Int.self, forKey: .end),
+                  speaker: try values.decode(String.self, forKey: .speaker), text: try values.decode(String.self, forKey: .text),
+                  overlap: try values.decodeIfPresent(Bool.self, forKey: .overlap) ?? false,
+                  pending: try values.decodeIfPresent(Bool.self, forKey: .pending) ?? false)
+    }
+}
+
 struct Report: Decodable {
     let event: String
     var rows: [Speech]?

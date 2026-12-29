@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import Combine
+import CryptoKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -72,6 +73,24 @@ final class Session: ObservableObject {
     private let runtime: Runtime
     private let readInputs: () -> (InputDevice?, [InputDevice])
     private var engine: Engine?
+    /// The engine may fail while recording goes on. A new one hears it all again.
+    private var failures = 0
+    private var lastFailure = -Double.infinity
+    static var forgiveAfter = 600.0
+    private var triedFinalAgain = false
+    private var lastReport = 0.0
+    private var catchingUp = false
+    /// Speaker numbers of a restarted engine, by the numbers already on screen.
+    private var aliases: [String: String]?
+    private var savedParts = 0
+    @Published private(set) var lowSpace = false
+    @Published var recovered = ""
+    static var restartDelay = 2.0
+    /// Recording ended without being asked to. Someone has to notice.
+    var alarm = {
+        NSSound.beep()
+        NSApp?.requestUserAttention(.criticalRequest)
+    }
     private var mic: Microphone?
     private var sessionID = UUID()
     /// Something would be lost for good. Without any text, the sound is all there is.
@@ -175,6 +194,12 @@ final class Session: ObservableObject {
         notice = ""
         saved = false
         recording = nil
+        failures = 0
+        triedFinalAgain = false
+        catchingUp = false
+        aliases = nil
+        savedParts = 0
+        lowSpace = false
         recordingSaved = false
         progress = 0
         copied = false
@@ -198,6 +223,10 @@ final class Session: ObservableObject {
         error = ""
         notice = ""
         permissionMissing = false
+        guard Self.freeSpace > 1_000_000_000 else {
+            error = L("저장 공간이 1 GB보다 적어 녹음할 수 없습니다. 공간을 확보한 뒤 다시 시도해 주세요.", "There is less than 1 GB of free space. Free up some space, then try again.")
+            return
+        }
         phase = .loading
         status = L("마이크 접근을 확인하고 있습니다.", "Checking microphone access.")
         let id = UUID()
@@ -218,9 +247,20 @@ final class Session: ObservableObject {
         }
     }
 
+    static var freeSpace: Int64 {
+        let folder = FileManager.default.temporaryDirectory
+        return (try? folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage ?? .max
+    }
+
     private func prepareEngine() {
         let id = UUID()
         sessionID = id
+        lastReport = ProcessInfo.processInfo.systemUptime
+        // A model that never finishes loading must not leave the screen waiting.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 180) { [weak self] in
+            guard let self, self.sessionID == id, self.phase == .loading else { return }
+            self.engineFailed(Report(event: "crashed", message: L("음성 엔진이 응답하지 않습니다. 다른 앱을 닫고 다시 시도해 주세요.", "The speech engine is not responding. Close other apps, then try again.")))
+        }
         engine = Engine(runtime) { [weak self] report in
             guard let self, self.sessionID == id else { return }
             self.receive(report)
@@ -228,20 +268,35 @@ final class Session: ObservableObject {
     }
 
     private func startInput() {
-        guard phase == .loading, let writer = engine?.writer else { return }
-        let id = sessionID
-        recording = Recording()
+        guard phase == .loading, let engine else { return }
+        guard let recording = Recording() else {
+            shutdown()
+            phase = .idle
+            error = L("임시 녹음 파일을 만들지 못했습니다. 저장 공간을 확인해 주세요.", "Couldn't create the temporary recording. Check free space.")
+            return
+        }
+        // The meeting, not the engine, decides whether the microphone is current.
+        let id = meetingID
+        self.recording = recording
         recordingSaved = false
         progress = 0
         sound = .listening
-        let input = Microphone(writer: writer, recording: recording) { [weak self] ms, value, check in
-            guard let self, self.sessionID == id, [.live, .finishing].contains(self.phase) else { return }
+        let input = Microphone(recording: recording) { [weak self] ms, value, check in
+            guard let self, self.meetingID == id, [.live, .finishing].contains(self.phase) else { return }
             self.elapsed = ms
             if self.sound != check.live { self.sound = check.live }
             self.clock.meter = Array(self.clock.meter.dropFirst()) + [value]
+            self.keepParts()
+            self.watchEngine()
+        } onChange: { [weak self] device in
+            guard let self, self.meetingID == id, self.phase == .live else { return }
+            self.refreshInputs()
+            self.micName = device?.name ?? self.micName
+            self.notice = L("마이크 연결이 끊겨 \(self.micName)(으)로 녹음을 이어갑니다.", "The microphone was interrupted. Recording goes on with \(self.micName).")
         } onError: { [weak self] message in
-            guard let self, self.sessionID == id else { return }
+            guard let self, self.meetingID == id, self.phase == .live else { return }
             self.error = message
+            self.alarm()
             self.stop()
         }
         mic = input
@@ -253,10 +308,11 @@ final class Session: ObservableObject {
             phase = .live
             started = Date()
             status = ""
+            engine.feed(recording)
         } catch {
             self.error = error.localizedDescription
             shutdown()
-            recording = nil
+            self.recording = nil
             phase = .idle
         }
     }
@@ -265,11 +321,23 @@ final class Session: ObservableObject {
         guard phase == .live else { return }
         phase = .finishing
         status = L("전체 녹음으로 화자와 발언을 다시 맞추고 있습니다.", "Matching speakers and words again using the full recording.")
-        mic?.stop()
-        mic = nil
         sound = .listening
         // The live text is safe from here on, whatever the final pass does.
         keep(audio: false)
+        let id = meetingID
+        let complete = { [weak self] in
+            // The sound is safe too, before the long final pass.
+            guard let self, self.meetingID == id, self.phase != .live else { return }
+            self.keep(audio: true)
+        }
+        if let mic { mic.stop(complete) } else {
+            recording?.finish()
+            complete()
+        }
+        mic = nil
+        lastReport = ProcessInfo.processInfo.systemUptime
+        // Without live text there is still the whole recording to work with.
+        if engine == nil, recording != nil, installed { restartEngine() }
     }
 
     // MARK: Encrypted library
@@ -339,6 +407,9 @@ final class Session: ObservableObject {
     }
 
     private static func describe(_ problem: Error) -> String {
+        if case Library.Failure.keyMissing = problem {
+            return L("회의록의 암호 키가 키체인에 없습니다. 설정에서 백업한 키를 복원해 주세요.", "The key for your meetings is not in the keychain. Restore your key backup in Settings.")
+        }
         if case Library.Failure.keyRefused = problem {
             return L("키체인의 암호 키를 사용할 수 없습니다. 키체인 접근을 허용한 뒤 다시 시도해 주세요.", "The key in your keychain is not available. Allow keychain access, then try again.")
         }
@@ -348,6 +419,7 @@ final class Session: ObservableObject {
     func showLibrary() {
         guard let library, [.idle, .library].contains(phase) else { return }
         phase = .library
+        recovered = ""
         error = ""
         KeyStore.shared.retry()
         listing = true
@@ -447,6 +519,7 @@ final class Session: ObservableObject {
     }
 
     func receive(_ report: Report) {
+        lastReport = ProcessInfo.processInfo.systemUptime
         switch report.event {
         case "status": status = report.message ?? ""
         case "checked":
@@ -454,15 +527,27 @@ final class Session: ObservableObject {
             phase = .setup
             status = ""
             engine = nil
-        case "ready": startInput()
+        case "ready":
+            if phase == .loading { startInput() }
+            else if let recording, [.live, .finishing].contains(phase) { engine?.feed(recording) }
         case "finishing": keep(audio: true)  // The engine has read the last sample.
         case "progress": progress = min(1, Double(report.through ?? 0) / Double(max(1, elapsed)))
         case "warning": notice = report.message ?? ""
         case "transcript", "final":
             if let rows = report.rows {
-                meeting.rows = rows
+                if catchingUp {
+                    // Until it has caught up, the text on screen reaches further.
+                    if report.event == "transcript" && (report.through ?? 0) < through { return }
+                    aliases = Self.matchSpeakers(rows, to: meeting.rows)
+                    catchingUp = false
+                }
+                meeting.rows = rows.map { row in
+                    var row = row
+                    row.speaker = shown(row.speaker)
+                    return row
+                }
                 if let heard = report.voices {
-                    voices = heard
+                    voices = Dictionary(uniqueKeysWithValues: heard.map { (shown($0.key), $0.value) })
                     updateVoices()
                 }
                 saved = false
@@ -479,25 +564,166 @@ final class Session: ObservableObject {
                 engine = nil
                 keep(audio: true)
             }
-        case "error":
-            error = report.message ?? L("음성 엔진을 확인해 주세요.", "Check the speech engine.")
-            let checking = phase == .checking
-            verified = false
-            status = ""
-            shutdown()
-            if checking { phase = .setup }
-            else if !meeting.rows.isEmpty || (recording?.samples ?? 0) > 0 {
-                phase = .finished
-                keep(audio: true)
-            }
-            else { phase = .idle }
-            if phase == .idle {
-                elapsed = 0
-                through = 0
-                recording = nil
-                clock.meter = Clock.silence
-            }
+        case "error", "crashed": engineFailed(report)
         default: break
+        }
+    }
+
+    // MARK: An engine that fails
+
+    private func engineFailed(_ report: Report) {
+        let message = report.message ?? L("음성 엔진을 확인해 주세요.", "Check the speech engine.")
+        let now = ProcessInfo.processInfo.systemUptime
+        if now - lastFailure > Self.forgiveAfter { failures = 0 }
+        let crashed = report.event == "crashed"
+        // Recording goes on whatever happens to the engine.
+        if phase == .live, recording != nil {
+            retireEngine()
+            failures += 1
+            lastFailure = now
+            catchingUp = !meeting.rows.isEmpty
+            guard failures <= 3 else {
+                notice = L("실시간 표시를 멈췄습니다. 녹음은 계속되며 회의가 끝나면 전체를 분석합니다.", "Live text has stopped. Recording continues, and everything is analyzed after the meeting.")
+                return
+            }
+            notice = L("음성 엔진을 다시 시작하고 있습니다. 녹음은 계속됩니다.", "Restarting the speech engine. Recording continues.")
+            let id = meetingID
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.restartDelay * Double(failures)) { [weak self] in
+                guard let self, self.meetingID == id, self.phase == .live, self.engine == nil else { return }
+                self.restartEngine()
+            }
+            return
+        }
+        // One more try for the final text. A reported error would only repeat.
+        if phase == .finishing, crashed, recording != nil, installed, !triedFinalAgain {
+            retireEngine()
+            triedFinalAgain = true
+            restartEngine()
+            return
+        }
+        let checking = phase == .checking
+        error = message
+        verified = false
+        status = ""
+        shutdown()
+        if checking { phase = .setup }
+        else if !meeting.rows.isEmpty || (recording?.samples ?? 0) > 0 {
+            for i in meeting.rows.indices { meeting.rows[i].pending = false }
+            phase = .finished
+            keep(audio: true)
+        } else {
+            phase = .idle
+            elapsed = 0
+            through = 0
+            recording = nil
+            clock.meter = Clock.silence
+        }
+    }
+
+    private func retireEngine() {
+        sessionID = UUID()
+        engine?.cancel()
+        engine = nil
+    }
+
+    private func restartEngine() {
+        Diagnostics.shared.note("engine restart \(failures)")
+        catchingUp = !meeting.rows.isEmpty
+        aliases = nil
+        progress = 0
+        prepareEngine()
+        engine?.start(maxSpeakers: limit)
+    }
+
+    /// An engine can also hang without ending. It normally reports every 3 seconds.
+    private func watchEngine() {
+        guard phase == .live, engine != nil, elapsed - through > 90_000,
+              ProcessInfo.processInfo.systemUptime - lastReport > 90 else { return }
+        Diagnostics.shared.note("engine silent for 90 s")
+        engineFailed(Report(event: "crashed"))
+    }
+
+    /// The same people by when they spoke, since a new engine counts from s1 again.
+    static func matchSpeakers(_ fresh: [Speech], to shown: [Speech]) -> [String: String] {
+        var shared: [String: [String: Int]] = [:]
+        var first = 0
+        for row in fresh where row.speaker != "unknown" {
+            while first < shown.count && shown[first].end + 60_000 < row.start { first += 1 }
+            for old in shown[first...] {
+                if old.start >= row.end + 60_000 { break }
+                let time = min(row.end, old.end) - max(row.start, old.start)
+                if old.speaker != "unknown" && time > 0 { shared[row.speaker, default: [:]][old.speaker, default: 0] += time }
+            }
+        }
+        var result: [String: String] = [:], taken = Set<String>()
+        let pairs = shared.flatMap { new in new.value.map { (new.key, $0.key, $0.value) } }
+        for (new, old, _) in pairs.sorted(by: { ($0.2, $1.0, $1.1) > ($1.2, $0.0, $0.1) }) where result[new] == nil && !taken.contains(old) {
+            result[new] = old
+            taken.insert(old)
+        }
+        return result
+    }
+
+    private func shown(_ speaker: String) -> String {
+        guard speaker != "unknown", let known = aliases else { return speaker }
+        if let id = known[speaker] { return id }
+        // Never reuse the number of someone who has already been shown or named.
+        let used = Set(known.values).union(meeting.participants).union(meeting.names.keys)
+        let id = used.contains(speaker) ? "s\((used.compactMap { Int($0.dropFirst()) }.max() ?? 0) + 1)" : speaker
+        aliases?[speaker] = id
+        return id
+    }
+
+    // MARK: Safe while recording
+
+    /// Every 30 seconds of sound is encrypted at once, so a crash or a power cut
+    /// costs at most the last piece.
+    func keepParts() {
+        guard let library, let recording, phase == .live else { return }
+        let size = Library.partLength
+        while recording.samples >= (savedParts + 1) * size {
+            let index = savedParts, id = meetingID
+            savedParts += 1
+            lowSpace = Self.freeSpace < 1_000_000_000
+            if index == 0 && keeping == .none { keep(audio: false) }
+            library.queue.async {
+                do {
+                    guard let raw = recording.raw(at: index * size, count: size) else { throw CocoaError(.fileReadCorruptFile) }
+                    try library.savePart(raw, id, index)
+                } catch { Diagnostics.shared.note("piece \(index) not kept: \(type(of: error))") }
+            }
+        }
+    }
+
+    /// Runs once at launch: files of the earlier version, then unfinished meetings.
+    func prepareLibrary(from old: URL?, to new: URL) {
+        guard let library else { return }
+        var message = "", problem = ""
+        library.queue.sync {
+            if let old {
+                do {
+                    let copied = try Migration.copy(from: old, to: new)
+                    if copied > 0 { Diagnostics.shared.note("copied \(copied) files of 0.9") }
+                } catch {
+                    Diagnostics.shared.note("copying 0.9 failed: \((error as NSError).domain) \((error as NSError).code)")
+                    problem = L("이전 버전의 회의록을 모두 가져오지 못했습니다. 저장 공간을 확인하고 앱을 다시 열어 주세요. 원본은 그대로 있습니다.", "Couldn't copy all meetings of the earlier version. Check free space and open the app again. The originals are unchanged.")
+                }
+            }
+            do {
+                let count = try library.recover()
+                if count > 0 {
+                    Diagnostics.shared.note("recovered \(count) meetings")
+                    message = L("갑자기 끝난 회의 \(count)개의 녹음을 복구했습니다. 회의록에서 확인하세요.", "Recovered the recording of \(count) meetings that ended unexpectedly. See Meetings.")
+                }
+            } catch { Diagnostics.shared.note("recovery failed: \(type(of: error))") }
+        }
+        let count = library.count
+        DispatchQueue.main.async {
+            self.kept = count
+            if self.phase == .idle {
+                if !problem.isEmpty { self.error = problem }
+                self.recovered = message
+            }
         }
     }
 
@@ -543,9 +769,7 @@ final class Session: ObservableObject {
         guard !opened else { return nil }
         let named = meeting.participants.filter { remembering.contains($0) && meeting.names[$0] != nil }
         guard !named.isEmpty else { return nil }
-        if !book.enabled {
-            return L("목소리 기억이 꺼져 있어 목소리는 저장하지 않았습니다.", "Voice memory is off, so no voices were saved.")
-        }
+        guard book.enabled else { return nil }
         func list(_ ids: [String]) -> String { ids.compactMap { meeting.names[$0] }.joined(separator: ", ") }
         let missing = named.filter { !book.holds(key: key($0)) }
         if !missing.isEmpty {
@@ -667,6 +891,100 @@ final class Session: ObservableObject {
         }
     }
 
+    // MARK: Everything at once, and the key
+
+    func exportAll() {
+        guard library != nil, !exporting else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.prompt = L("여기로 내보내기", "Export Here")
+        panel.message = L("모든 전문과 녹음을 이 폴더에 저장합니다. 내보낸 파일은 암호화되지 않습니다.", "Saves every transcript and recording in this folder. Exported files are not encrypted.")
+        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        exportAll(to: folder)
+    }
+
+    func exportAll(to folder: URL) {
+        guard let library, !exporting else { return }
+        exporting = true
+        error = ""
+        library.queue.async { [weak self] in
+            var failed = 0
+            do {
+                for entry in try library.list() {
+                    guard let record = entry.record else { failed += 1; continue }
+                    // Two meetings can start in the same minute.
+                    let base = record.title.replacingOccurrences(of: ":", with: ".")
+                    var name = base, n = 2
+                    while ["txt", "m4a"].contains(where: { FileManager.default.fileExists(atPath: folder.appendingPathComponent("\(name).\($0)").path) }) {
+                        name = "\(base) (\(n))"
+                        n += 1
+                    }
+                    do {
+                        try Data(record.meeting.plainText.utf8).write(to: folder.appendingPathComponent(name + ".txt"))
+                        if entry.hasAudio { try library.audio(entry.id).write(to: folder.appendingPathComponent(name + ".m4a")) }
+                    } catch { failed += 1 }
+                }
+            } catch { failed = max(1, failed) }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.exporting = false
+                if failed > 0 { self.error = L("회의록 \(failed)개를 내보내지 못했습니다. 저장 공간과 폴더를 확인해 주세요.", "Couldn't export \(failed) meetings. Check free space and the folder.") }
+            }
+        }
+    }
+
+    enum KeyResult: Equatable { case done, password, format, wrongKey, inUse, failed }
+
+    func backUpKey(password: String, to url: URL, _ done: @escaping (KeyResult) -> Void) {
+        library?.queue.async {
+            var result = KeyResult.failed
+            if let key = try? KeyStore.shared.key(create: true), let data = try? KeyBackup.seal(key, password: password),
+               (try? data.write(to: url)) != nil { result = .done }
+            DispatchQueue.main.async { done(result) }
+        }
+    }
+
+    /// Never replaces a key that still opens something.
+    static func mayRestore(_ new: SymmetricKey, over current: SymmetricKey?, in library: Library) -> KeyResult {
+        if let current {
+            if current.withUnsafeBytes({ Data($0) }) == new.withUnsafeBytes({ Data($0) }) { return .done }
+            if library.opens(with: current) { return .inUse }
+        }
+        return library.count == 0 || library.opens(with: new) ? .done : .wrongKey
+    }
+
+    func restoreKey(_ data: Data, password: String, _ done: @escaping (KeyResult) -> Void) {
+        guard let library else { return }
+        library.queue.async { [weak self] in
+            var result = KeyResult.failed
+            do {
+                let key = try KeyBackup.open(data, password: password)
+                KeyStore.shared.retry()
+                result = Self.mayRestore(key, over: try KeyStore.shared.key(create: false), in: library)
+                if result == .done { try KeyStore.shared.restore(key) }
+            } catch KeyBackup.Failure.password { result = .password
+            } catch KeyBackup.Failure.format { result = .format
+            } catch { result = .failed }
+            DispatchQueue.main.async {
+                if result == .done { self?.loadVoices { VoiceBook(file: VoiceBook.standardFile, key: KeyStore.shared.key) } }
+                done(result)
+            }
+        }
+    }
+
+    func saveDiagnostics() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.plainText]
+        panel.nameFieldStringValue = "Sparrow Hopping diagnostics.txt"
+        panel.message = L("오류 코드와 앱 상태만 들어 있습니다. 이름, 발언, 소리는 없습니다.", "Contains only error codes and app states. No names, words or sound.")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do { try Diagnostics.shared.contents.write(to: url) } catch {
+            self.error = L("파일을 저장하지 못했습니다. 다른 위치를 선택해 주세요.", "Couldn't save the file. Choose another location.")
+        }
+    }
+
     func mayQuit() -> Bool {
         if exporting || keepingAudio {
             guard confirm(L("녹음을 저장하고 있습니다. 종료할까요?", "The recording is being saved. Quit anyway?"),
@@ -675,7 +993,7 @@ final class Session: ObservableObject {
         }
         if phase.active {
             return confirm(L("\(AppName.display)을 종료할까요?", "Quit \(AppName.display)?"), phase == .checking ? L("진행 중인 모델 점검이 중단됩니다.", "The model check in progress will stop.") :
-                           L("현재 처리가 중단되고 저장하지 않은 기록은 사라집니다.", "Processing will stop and anything unsaved will be lost."), L("종료", "Quit"))
+                           L("녹음과 분석이 중단됩니다. 저장된 부분까지는 다음에 열 때 복구합니다.", "Recording and analysis will stop. What has been saved so far is recovered the next time you open the app."), L("종료", "Quit"))
         }
         return !hasEdits || confirm(L("저장하지 않고 종료할까요?", "Quit without saving?"), L("이 회의의 전문과 녹음이 사라집니다.", "This meeting's transcript and recording will be lost."), L("종료", "Quit"))
     }

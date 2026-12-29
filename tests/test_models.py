@@ -32,6 +32,13 @@ class AssetTests(unittest.TestCase):
         info = plistlib.loads((contents / "Info.plist").read_bytes())
         for key in ("CFBundleName", "CFBundleDisplayName"):
             self.assertEqual(info[key], "Sparrow Hopping")
+        self.assertEqual(info["CFBundleIdentifier"], "watson.sparrow.hopping")
+        self.assertTrue(info["LSMultipleInstancesProhibited"])
+        signed = subprocess.run(["codesign", "-d", "--entitlements", "-", "--xml", str(contents.parent)], capture_output=True, check=True)
+        granted = plistlib.loads(signed.stdout)
+        self.assertTrue(granted["com.apple.security.app-sandbox"])
+        self.assertTrue(granted["com.apple.security.device.audio-input"])
+        self.assertFalse([name for name in granted if "network" in name])
         self.assertTrue(os.access(contents / "MacOS" / info["CFBundleExecutable"], os.X_OK))
         self.assertTrue((ROOT / info["CFBundleIconFile"]).is_file())
 

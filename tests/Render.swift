@@ -145,6 +145,7 @@ private final class SnapshotWindow: MeetingWindow {
             Sparrow(color: .speaker("s5"), size: 200, happy: true, facingLeft: true)
         }.padding(24).background(Color.raised), "poses", NSSize(width: 720, height: 260))
         var book = VoiceBook()
+        book.setEnabled(true)
         for (i, name) in ["s1", "s2", "s3"].map({ Meeting.sample.name($0) }).enumerated() {
             book.remember(name, key: name, voice: Voice(vector: (0..<3).map { $0 == i ? 1 : 0 }, ms: 9000))
         }

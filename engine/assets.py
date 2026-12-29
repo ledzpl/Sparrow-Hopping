@@ -1,6 +1,8 @@
 """Pinned HF artifacts and the offline tensor index used by this build."""
 import hashlib
 import os
+import sys
+import traceback
 from pathlib import Path
 
 ASR_FILE = "cohere-transcribe-2.0-Q8_0.gguf"
@@ -22,6 +24,13 @@ PINNED = {
 def say(korean: str, english: str) -> str:
     """The app passes the language it is showing."""
     return english if os.environ.get("SPARROW_LANGUAGE") == "en" else korean
+
+
+def trace(exc: BaseException):
+    """For the local log: where it failed, never the message, which could hold content."""
+    frames = traceback.extract_tb(exc.__traceback__)[-6:]
+    where = " < ".join(f"{Path(f.filename).name}:{f.lineno}" for f in reversed(frames))
+    print(f"sparrow: {type(exc).__name__} at {where}", file=sys.stderr, flush=True)
 
 
 class ModelError(Exception):

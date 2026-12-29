@@ -24,7 +24,8 @@ enum SessionTests {
     @MainActor static func voiceMemory(_ runtime: Runtime, _ file: URL) throws {
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         var s = meeting(runtime, file)
-        precondition(s.book.enabled && s.book.people.isEmpty)
+        precondition(!s.book.enabled && s.book.people.isEmpty, "Voice memory must be a choice")
+        s.setVoiceMemory(true)
         // Too little speech at first. The name is stored once there is enough.
         hear(s, ["s1": voice(1, 0, 0, ms: 900), "s2": voice(0, 1, 0)])
         s.rename("s1", to: "민서")
@@ -103,7 +104,7 @@ enum SessionTests {
         precondition(s.book.damaged && !s.book.enabled)
         precondition(try! Data(contentsOf: file) == Data("broken".utf8))
         s.forgetAllVoices()
-        precondition(s.book.enabled && VoiceBook(file: file).people.isEmpty && !VoiceBook(file: file).damaged)
+        precondition(!s.book.enabled && VoiceBook(file: file).people.isEmpty && !VoiceBook(file: file).damaged)
         print("Voice memory: storing, matching, corrections, deletion, opt-out and damaged file OK")
     }
 
@@ -140,12 +141,14 @@ enum SessionTests {
         // No text at all: an engine error must not throw the sound away.
         s.phase = .live
         s.keep(sound())
+        s.stop()
         s.receive(Report(event: "error", message: "오류"))
         precondition(s.phase == .finished && s.hasRecording && s.error == "오류")
 
         // Better vectors of a known voice wait in memory until the meeting ends.
         let store = folder.appendingPathComponent("voices.json")
         let m = meeting(runtime, store)
+        m.setVoiceMemory(true)
         hear(m, ["s1": voice(1, 0, 0)])
         m.rename("s1", to: "민서")
         let first = try Data(contentsOf: store)
@@ -190,7 +193,8 @@ enum SessionTests {
         refused = false
         s.stop()
         wait("live text kept") { s.keeping == .saved }
-        precondition(files().count == 1 && library.count == 1)
+        // The sound does not wait for the final pass.
+        precondition(files().count == 2 && library.count == 1)
         s.receive(Report(event: "finishing"))
         s.rename("s1", to: "김민서")
         let other = Speech(start: 1000, end: 2000, speaker: "s2", text: "좋습니다.")
@@ -291,6 +295,7 @@ enum SessionTests {
         let file = folder.appendingPathComponent("voices.json")
         let key = SymmetricKey(size: .bits256)
         var plain = VoiceBook(file: file)
+        plain.setEnabled(true)
         plain.remember("김민서", key: "a", voice: voice(1, 0, 0))
         precondition(try! Data(contentsOf: file).range(of: Data("김민서".utf8)) != nil)
         // A refused key leaves the readable file and its voices usable.
@@ -315,6 +320,156 @@ enum SessionTests {
         early.remember("박지윤", key: "c", voice: voice(0, 0, 1))
         precondition(early.people.isEmpty && !early.enabled)
         print("Encrypted voices: conversion, refused, missing and wrong key OK")
+    }
+
+    /// Pieces, recovery, versions, the copy of 0.9 and the key backup.
+    @MainActor static func storage(_ folder: URL) throws {
+        let files = FileManager.default
+        defer { try? files.removeItem(at: folder) }
+        let key = SymmetricKey(size: .bits256), other = SymmetricKey(size: .bits256)
+        let library = Library(folder: folder.appendingPathComponent("a/Meetings")) { _ in key }
+        let tone = (0..<Library.partLength).map { Float(0.3 * sin(Double($0) * 0.1)) }.withUnsafeBytes { Data($0) }
+
+        // 95 seconds are recorded, then the app disappears.
+        let session = Session(Runtime(home: folder), library: library)
+        session.phase = .live
+        let recording = Recording()!
+        session.keep(recording, since: Date(timeIntervalSince1970: 1_798_607_520))
+        for _ in 0..<3 { recording.append(tone); session.keepParts() }
+        recording.append(tone.prefix(5 * 16000 * 4))
+        session.keepParts()
+        library.queue.sync {}
+        func names() -> [String] { try! files.contentsOfDirectory(atPath: folder.appendingPathComponent("a/Meetings").path) }
+        precondition(names().filter { $0.contains(".part-") }.count == 3 && names().count == 4, "\(names())")
+        let id = UUID(uuidString: String(names()[0].prefix(36)))!
+        // A piece in the middle is damaged. Later sound keeps its place.
+        let middle = folder.appendingPathComponent("a/Meetings/\(id.uuidString).part-00001")
+        try Data("broken".utf8).write(to: middle)
+        precondition(try! Library(folder: folder.appendingPathComponent("a/Meetings")) { _ in other }.recover() == 0)
+        precondition(names().count == 4, "Another key must not delete anything")
+        precondition(try! library.recover() == 1 && names().count == 2)
+        precondition(abs(try! AVAudioPlayer(data: library.audio(id)).duration - 90) < 0.3)
+        precondition(try! library.list()[0].record?.length == 90000 && library.recover() == 0)
+
+        // Files from before versions, and from a later version of the app.
+        let old = #"{"id":"\#(id.uuidString)","started":0,"length":5,"meeting":{"rows":[{"start":0,"end":9,"speaker":"s1","text":"네."}],"names":{},"recognized":{}}}"#
+        precondition(try! JSONDecoder().decode(Record.self, from: Data(old.utf8)).meeting.rows[0].pending == false)
+        var later = try library.list()[0].record!
+        later.version = 99
+        try library.save(later)
+        let entry = try library.list()[0]
+        precondition(entry.record == nil && entry.newer)
+        later.version = 1
+        try library.save(later)
+
+        // Copied once. Originals stay, and deleted meetings do not come back.
+        let from = folder.appendingPathComponent("a"), to = folder.appendingPathComponent("b")
+        try Data("voices".utf8).write(to: from.appendingPathComponent("voices.json"))
+        precondition(try! Migration.copy(from: from, to: to) == 3 && names().count == 2)
+        let copy = Library(folder: to.appendingPathComponent("Meetings")) { _ in key }
+        precondition(try! copy.list()[0].record?.length == 90000)
+        try copy.delete(id)
+        precondition(try! Migration.copy(from: from, to: to) == 0 && copy.count == 0)
+        precondition(try! Migration.copy(from: folder.appendingPathComponent("missing"), to: folder.appendingPathComponent("c")) == 0)
+
+        // Everything at once, in readable files.
+        let out = folder.appendingPathComponent("out")
+        try files.createDirectory(at: out, withIntermediateDirectories: true)
+        for _ in 0..<2 {
+            session.exportAll(to: out)
+            wait("all exported") { !session.exporting }
+        }
+        precondition(try! files.contentsOfDirectory(atPath: out.path).count == 4 && session.error.isEmpty)
+
+        // The key comes back only with its password, and never replaces a working one.
+        let backup = try KeyBackup.seal(key, password: "참새 열 마리입니다", rounds: 2000)
+        precondition(backup.range(of: key.withUnsafeBytes { Data($0) }) == nil)
+        precondition(try! KeyBackup.open(backup, password: "참새 열 마리입니다".decomposedStringWithCanonicalMapping) == key)
+        do { _ = try KeyBackup.open(backup, password: "참새 두 마리입니다"); preconditionFailure() } catch KeyBackup.Failure.password {}
+        do { _ = try KeyBackup.open(Data("{}".utf8), password: "x"); preconditionFailure() } catch KeyBackup.Failure.format {}
+        precondition(Session.mayRestore(other, over: key, in: library) == .inUse)
+        precondition(Session.mayRestore(key, over: other, in: library) == .done && Session.mayRestore(key, over: nil, in: library) == .done)
+        precondition(Session.mayRestore(other, over: nil, in: library) == .wrongKey)
+        let lost = KeyStore(mayCreate: { false }) { $0 ? key : nil }
+        do { _ = try lost.key(create: true); preconditionFailure() } catch Library.Failure.keyMissing {}
+        precondition(Diagnostics.clean("open /Users/someone/Music/a") == "open ~/Music/a")
+        precondition(Diagnostics.engineLines(Data("비밀 발언\nggml_metal: error\nsparrow: OSError at a.py:1\n".utf8)).count == 2)
+        print("Crash recovery, later versions, copy of 0.9, export of everything and key backup OK")
+    }
+
+    /// Real child processes that crash, hang or fail while recording goes on.
+    @MainActor static func engineRecovery(_ home: URL) throws {
+        guard let resources = ProcessInfo.processInfo.environment["HANJARI_RESOURCES"] else { return print("Skipped engine recovery, no Python") }
+        let runtime = Runtime(home: home, resources: URL(fileURLWithPath: "tests/crash"))
+        try FileManager.default.createDirectory(at: runtime.python.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: runtime.models, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: runtime.python, withDestinationURL: URL(fileURLWithPath: resources + "/python/bin/python3.13"))
+        defer { try? FileManager.default.removeItem(at: home) }
+        for name in ["cohere-transcribe-2.0-Q8_0.gguf", "community-1/config.yaml", "community-1/tensors.json",
+                     "community-1/segmentation/pytorch_model.bin", "community-1/embedding/pytorch_model.bin",
+                     "community-1/plda/plda.npz", "community-1/plda/xvec_transform.npz"] {
+            let file = runtime.models.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data().write(to: file)
+        }
+        precondition(runtime.installed)
+        Session.restartDelay = 0.05
+        func plan(_ steps: String) { try! Data(steps.utf8).write(to: runtime.models.appendingPathComponent("plan")) }
+        func start() -> (Session, Recording) {
+            let s = Session(runtime), recording = Recording()!
+            s.phase = .live
+            s.keep(recording, since: Date())
+            recording.append(Data(count: 9 * 64000))
+            s.elapsed = 9000
+            s.receive(Report(event: "transcript", rows: [Speech(start: 0, end: 4000, speaker: "s1", text: "하나"),
+                                                         Speech(start: 4000, end: 9000, speaker: "s2", text: "둘")], through: 9000))
+            s.rename("s1", to: "김민서")
+            return (s, recording)
+        }
+        // The first new engine crashes too. The next one numbers people the other way round.
+        plan("crash work")
+        var (s, recording) = start()
+        s.receive(Report(event: "crashed", message: "중단"))
+        precondition(s.phase == .live && s.error.isEmpty && !s.notice.isEmpty && s.meeting.rows.count == 2)
+        wait("caught up") { s.meeting.rows.count == 3 }
+        recording.append(Data(count: 3 * 64000))
+        precondition(s.phase == .live && s.notice.isEmpty && recording.samples == 12 * 16000)
+        precondition(s.meeting.rows.map(\.speaker) == ["s1", "s2", "s3"] && s.meeting.name("s1") == "김민서", "\(s.meeting.rows)")
+        s.stop()
+        wait("final after restart") { s.phase == .finished }
+        precondition(s.error.isEmpty && s.through == 12000 && s.meeting.rows.map(\.speaker) == ["s1", "s2", "s3"])
+
+        // It never comes back. The recording goes on and is analyzed at the end.
+        plan("crash crash crash work")
+        (s, recording) = start()
+        s.receive(Report(event: "crashed"))
+        wait("given up") { s.notice.contains("회의가 끝나면") }
+        precondition(s.phase == .live && recording.append(Data(count: 3 * 64000)))
+        s.stop()
+        wait("final without live text") { s.phase == .finished }
+        precondition(s.error.isEmpty && s.through == 12000 && s.meeting.rows.count == 3)
+
+        // The final pass crashes twice. Text and sound are still there.
+        // However long each attempt takes, it is tried again only once.
+        plan("crash")
+        Session.forgiveAfter = 0
+        (s, recording) = start()
+        s.stop()
+        wait("final failed") { s.phase == .finished }
+        precondition(!s.error.isEmpty && s.meeting.rows.count == 2 && s.hasRecording && s.meeting.plainText.contains("김민서"))
+
+        // An engine that no longer reads cannot hold up the recording or the quit.
+        plan("hang")
+        let engine = Engine(runtime) { _ in }
+        engine.start()
+        let long = Recording()!
+        engine.feed(long)
+        let began = Date()
+        for _ in 0..<60 { long.append(Data(count: 64000)) }
+        engine.cancel()
+        precondition(Date().timeIntervalSince(began) < 1 && long.samples == 60 * 16000)
+        precondition(Microphone.gap(from: 10, to: 12.5) == 40000 && Microphone.gap(from: 0, to: 9000) == 960_000 && Microphone.gap(from: 5, to: 4) == 0)
+        print("Engine crash, repeated crash, failed final pass and hang: recording goes on, names stay OK")
     }
 
     @MainActor static func main() throws {
@@ -360,8 +515,11 @@ enum SessionTests {
         session.saved = true
         session.reset()
         precondition(session.phase == .setup && session.meeting.rows.isEmpty)
+        signal(SIGPIPE, SIG_IGN)
         try recordingAndEarlyFinish(runtime, scratch.appendingPathComponent("sound"))
         try sealedVoices(scratch.appendingPathComponent("sealed"))
+        try storage(scratch.appendingPathComponent("storage"))
+        try engineRecovery(scratch.appendingPathComponent("recovery"))
         try meetingLibrary(runtime, scratch.appendingPathComponent("library"))
         try voiceMemory(runtime, scratch.appendingPathComponent("voices.json"))
         print("First run, global names, single-row edits, reset and failure recovery OK")

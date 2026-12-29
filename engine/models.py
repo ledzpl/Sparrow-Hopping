@@ -6,7 +6,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from .alignment import Window, Word
-from .assets import ASR_FILE, SPEAKER_DIR, ModelError, say, validate
+from .assets import ASR_FILE, SPEAKER_DIR, ModelError, say, trace, validate
 
 RATE = 16000
 
@@ -138,7 +138,8 @@ class LocalModels:
                 return read_asr(partial, offset, len(pcm) // 16) if partial else []
             mid = (len(pcm) // 32) * 16
             return self._transcribe(pcm[:mid], offset) + self._transcribe(pcm[mid:], offset + mid // 16)
-        except Exception:
+        except Exception as exc:
+            trace(exc)
             # A GPU can fail in the middle of a meeting. Go on with the CPU.
             if not self.fallback:
                 raise

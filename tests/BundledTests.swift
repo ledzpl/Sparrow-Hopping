@@ -88,7 +88,9 @@ enum BundledTests {
         let store = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: store) }
         let file = store.appendingPathComponent("voices.json")
-        let session = Session(runtime, book: VoiceBook(file: file))
+        var book = VoiceBook(file: file)
+        book.setEnabled(true)
+        let session = Session(runtime, book: book)
         precondition(session.phase == .idle && session.installed)
         session.phase = .setup
         session.checkModels()

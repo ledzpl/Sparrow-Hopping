@@ -205,7 +205,8 @@ private struct LiveNote: View {
     var body: some View {
         let delay = max(0, clock.elapsed - session.through) / 1000
         let text: String
-        if !session.notice.isEmpty { text = session.notice }
+        if session.lowSpace { text = L("저장 공간이 1 GB보다 적습니다. 공간이 없으면 녹음이 멈춥니다.", "Less than 1 GB is free. Recording stops when storage is full.") }
+        else if !session.notice.isEmpty { text = session.notice }
         else if let advice = session.soundAdvice { text = advice }
         else if delay >= 12 {
             text = L("약 \(delay)초 전까지 처리했습니다. 종료 후 전체 녹음을 다시 확인합니다.", "Processed up to about \(delay) seconds ago. The full recording is checked again at the end.")

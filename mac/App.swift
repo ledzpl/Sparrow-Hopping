@@ -11,6 +11,7 @@ class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @MainActor static func main() {
         signal(SIGPIPE, SIG_IGN)
         ProcessInfo.processInfo.processName = AppName.display
+        Migration.preferences()
         let app = NSApplication.shared
         let delegate = Application()
         app.delegate = delegate
@@ -26,9 +27,12 @@ class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.setFrameAutosaveName("SparrowHoppingWindow")
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
-        session.loadVoices {
+        let folder = VoiceBook.standardFile.deletingLastPathComponent()
+        Diagnostics.shared.open(folder.appendingPathComponent("Logs", isDirectory: true))
+        session.loadVoices { [session] in
             // Any keychain question comes now, not in the middle of a meeting.
             _ = try? KeyStore.shared.key(create: false)
+            session.prepareLibrary(from: Migration.oldFolder, to: folder)
             return VoiceBook(file: VoiceBook.standardFile, key: KeyStore.shared.key)
         }
     }

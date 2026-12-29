@@ -5,6 +5,8 @@ struct Setup: View {
     @Environment(\.windowLayout) private var layout
     @ViewState private var managing = false
     @ViewState private var privacy = false
+    @ViewState private var consent = false
+    @ViewState private var keySheet: KeySheet.Mode?
     @AppStorage(ReadingSize.key) private var readingSize = ReadingSize.standard
     private var busy: Bool { session.phase == .checking }
 
@@ -35,6 +37,16 @@ struct Setup: View {
                         memoryControls
                     }
                     Rule().padding(.leading, 52)
+                    section("key", L("암호 키 백업", "Key Backup")) {
+                        Text(L("키를 잃으면 회의록을 열 수 없습니다. 암호로 보호한 백업을 다른 곳에 보관하세요.",
+                               "Without the key, no meeting can be opened. Keep a password-protected backup somewhere else."))
+                    } control: {
+                        HStack(spacing: 8) {
+                            Button(L("백업", "Back Up")) { keySheet = .backup }.buttonStyle(Outline())
+                            Button(L("복원", "Restore")) { keySheet = .restore }.buttonStyle(Outline())
+                        }.disabled(busy)
+                    }
+                    Rule().padding(.leading, 52)
                     section("textformat.size", L("전문 글자 크기", "Transcript Text Size")) {
                         Text(L("오늘 회의를 시작하겠습니다.", "Let’s start today’s meeting."))
                             .font(.system(size: CGFloat(readingSize.rawValue))).foregroundStyle(Color.ink)
@@ -55,6 +67,13 @@ struct Setup: View {
                                 .help(L("마이크를 켜지 않고 파일과 실행을 확인합니다.", "Checks the files and runs the models without turning on the mic."))
                         }
                     }
+                    Rule().padding(.leading, 52)
+                    section("stethoscope", L("문제 해결", "Troubleshooting")) {
+                        Text(L("오류 기록을 파일로 저장합니다. 이름, 발언, 소리는 들어 있지 않습니다.",
+                               "Saves a log of errors. It contains no names, words or sound."))
+                    } control: {
+                        Button(L("기록 저장", "Save Log")) { session.saveDiagnostics() }.buttonStyle(Outline())
+                    }
                 }
                 .padding(.horizontal, layout.narrow ? 18 : 26).padding(.vertical, 4)
                 .modifier(Surface(radius: 23)).frame(maxWidth: 734).padding(.horizontal, layout.narrow ? 16 : 40)
@@ -66,6 +85,14 @@ struct Setup: View {
         .background(alignment: .top) { Sky(compact: true).frame(height: layout.short ? 225 : 282) }
         .background(Color.canvas)
         .sheet(isPresented: $managing) { VoiceList(session: session) }
+        .sheet(item: $keySheet) { KeySheet(session: session, mode: $0) }
+        .alert(L("목소리 기억을 켤까요?", "Turn on voice memory?"), isPresented: $consent) {
+            Button(L("취소", "Cancel"), role: .cancel) {}
+            Button(L("동의를 받고 켜기", "Turn On with Consent")) { session.setVoiceMemory(true) }
+        } message: {
+            Text(L("이름을 입력한 참여자의 목소리 특징을 이 Mac에 저장합니다. 사람을 식별하는 민감한 정보일 수 있으니 참여자에게 알리고 동의를 받아 주세요.",
+                   "Voice traits of people you name are saved on this Mac. They can identify a person, so tell participants and get their consent."))
+        }
         .onExitCommand { if !busy && session.installed { session.reset() } }
     }
 
@@ -104,7 +131,7 @@ struct Setup: View {
                 Button(session.book.damaged ? L("해결", "Fix") : L("\(session.book.people.count)명 관리", "Manage \(session.book.people.count)")) { managing = true }
                     .buttonStyle(Outline()).disabled(busy)
             }
-            Toggle(L("목소리 기억", "Voice Memory"), isOn: Binding(get: { session.book.enabled }, set: session.setVoiceMemory))
+            Toggle(L("목소리 기억", "Voice Memory"), isOn: Binding(get: { session.book.enabled }, set: { $0 ? consent = true : session.setVoiceMemory(false) }))
                 .toggleStyle(.switch).labelsHidden().disabled(session.book.damaged || session.book.locked)
         }
     }

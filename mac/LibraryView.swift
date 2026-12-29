@@ -14,6 +14,12 @@ struct LibraryView: View {
         let found = session.entries.filter { $0.contains(words) }
         VStack(spacing: 0) {
             WindowBar(title: AppName.display) {
+                if !session.entries.isEmpty {
+                    Button { session.exportAll() } label: {
+                        Label(session.exporting ? L("내보내는 중…", "Exporting…") : L("모두 내보내기", "Export All"), systemImage: "square.and.arrow.up")
+                    }.buttonStyle(BarButton(iconOnly: layout.narrow)).disabled(session.exporting)
+                        .help(L("모든 전문과 녹음을 폴더에 저장. 암호화되지 않습니다.", "Save every transcript and recording in a folder, unencrypted."))
+                }
                 Button(L("완료", "Done")) { session.closeLibrary() }
                     .buttonStyle(Action(compact: true)).keyboardShortcut(.cancelAction)
             }
@@ -161,7 +167,8 @@ private struct RecordRow: View {
                         .frame(width: layout.narrow ? 26 : 113).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 5) {
                         Text(L("열 수 없는 회의록", "Meeting can’t be opened")).font(.system(size: 15, weight: .semibold))
-                        Text(L("파일이 손상되었거나 이 Mac의 암호 키로 만든 것이 아닙니다.", "The file is damaged or was made with a different key."))
+                        Text(entry.newer ? L("더 새로운 버전의 앱으로 만든 회의록입니다. 앱을 업데이트해 주세요.", "Made with a later version of the app. Update the app to open it.")
+                             : L("파일이 손상되었거나 이 Mac의 암호 키로 만든 것이 아닙니다.", "The file is damaged or was made with a different key."))
                             .font(.system(size: 13)).foregroundStyle(Color.secondaryInk)
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }.padding(.vertical, 20)

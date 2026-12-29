@@ -3,14 +3,15 @@ import Accelerate
 import Foundation
 
 enum MicError: LocalizedError {
-    case noDevice, convert, backlog, disconnected
+    case noDevice, convert, backlog, disconnected, full
 
     var errorDescription: String? {
         switch self {
         case .noDevice: return L("시스템 설정에서 입력 마이크를 선택한 뒤 다시 시도해 주세요.", "Choose an input microphone in System Settings, then try again.")
         case .convert: return L("마이크 신호를 변환하지 못했습니다. 입력 장치를 확인해 주세요.", "Couldn't convert the microphone signal. Check the input device.")
         case .backlog: return L("오디오 처리가 지연되어 녹음을 멈췄습니다.", "Recording stopped because audio processing fell behind.")
-        case .disconnected: return L("입력 장치가 변경되어 녹음을 멈췄습니다.", "Recording stopped because the input device changed.")
+        case .disconnected: return L("마이크 연결이 끊겨 녹음을 멈췄습니다.", "Recording stopped because the microphone was disconnected.")
+        case .full: return L("저장 공간이 부족해 녹음을 멈췄습니다. 지금까지의 녹음은 그대로 있습니다.", "Recording stopped because storage is full. The recording up to this point is safe.")
         }
     }
 }
@@ -85,31 +86,55 @@ final class Resampler {
     }
 }
 
+/// Records one meeting. A device that disappears or falls silent is replaced
+/// while the recording goes on, with silence for the time in between.
 final class Microphone {
-    private let engine = AVAudioEngine()
-    private let work = DispatchQueue(label: "kr.hanjari.pcm", qos: .userInitiated)
+    private var engine = AVAudioEngine()
+    private let work = DispatchQueue(label: "watson.sparrow.hopping.pcm", qos: .userInitiated)
     private let space = DispatchSemaphore(value: 160)
     private var tapInstalled = false
     private var configurationObserver: NSObjectProtocol?
-    private let writer: FileHandle
-    private let recording: Recording?
+    private let recording: Recording
     private var converter: Resampler?
     private var failed = false
-    private var samples = 0
+    private var stopped = false
+    private var recovering = false
+    private var wanted: String?
+    private var watch: Timer?
     private var check = SoundCheck()
+    /// When sound last arrived. The clock stands still while the Mac sleeps.
+    private let clock = NSLock()
+    private var heard = ProcessInfo.processInfo.systemUptime
+    private var gapSince: TimeInterval?
+    static let longestGap = 60.0
     private let onMeter: (Int, Double, SoundCheck) -> Void
+    private let onChange: (InputDevice?) -> Void
     private let onError: (String) -> Void
 
-    init(writer: FileHandle, recording: Recording? = nil, onMeter: @escaping (Int, Double, SoundCheck) -> Void,
-         onError: @escaping (String) -> Void) {
-        self.writer = writer
+    init(recording: Recording, onMeter: @escaping (Int, Double, SoundCheck) -> Void,
+         onChange: @escaping (InputDevice?) -> Void, onError: @escaping (String) -> Void) {
         self.recording = recording
         self.onMeter = onMeter
+        self.onChange = onChange
         self.onError = onError
     }
 
     /// Without a device, the input chosen in System Settings.
     func start(_ device: InputDevice? = nil) throws {
+        wanted = device?.id
+        try open(device)
+        clock.withLock { heard = ProcessInfo.processInfo.systemUptime }
+        let watch = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            guard let self, !self.recovering else { return }
+            let last = self.clock.withLock { self.heard }
+            if ProcessInfo.processInfo.systemUptime - last > 5 { self.interrupted() }
+        }
+        RunLoop.main.add(watch, forMode: .common)
+        self.watch = watch
+    }
+
+    private func open(_ device: InputDevice?) throws {
+        engine = AVAudioEngine()
         let input = engine.inputNode
         // Choose the device before anything asks for a format. The node remembers the first one.
         if let device {
@@ -121,10 +146,12 @@ final class Microphone {
         let format = input.outputFormat(forBus: 0)
         // A tap in any other format would crash the app instead of reporting an error.
         guard format.sampleRate > 0, format.sampleRate == input.inputFormat(forBus: 0).sampleRate else { throw MicError.noDevice }
-        converter = try Resampler(format)
+        let converter = try Resampler(format)
+        work.async { self.converter = converter }
         input.installTap(onBus: 0, bufferSize: 4096, format: format) { [weak self] buffer, _ in
             guard let self else { return }
-            // Never wait for Python or disk I/O on the Core Audio thread.
+            clock.withLock { self.heard = ProcessInfo.processInfo.systemUptime }
+            // Never wait for disk I/O on the Core Audio thread.
             guard space.wait(timeout: .now()) == .success else {
                 work.async { self.fail(MicError.backlog) }
                 return
@@ -137,40 +164,20 @@ final class Microphone {
         }
         tapInstalled = true
         engine.prepare()
-        try engine.start()
+        do { try engine.start() } catch {
+            close()
+            throw error
+        }
         configurationObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
         ) { [weak self] _ in
             // Choosing a device also reports a change, but recording goes on.
             guard let self, self.tapInstalled, !self.engine.isRunning else { return }
-            self.onError(MicError.disconnected.localizedDescription)
+            self.interrupted()
         }
     }
 
-    private func fail(_ error: Error) {
-        guard !failed else { return }
-        failed = true
-        DispatchQueue.main.async { self.onError(error.localizedDescription) }
-    }
-
-    private func consume(_ buffer: AVAudioPCMBuffer?) {
-        guard !failed else { return }
-        do {
-            guard let converter else { return }
-            let (pcm, level) = try converter.convert(buffer)
-            guard !pcm.isEmpty else { return }
-            // Keep the sound first. It must survive an engine that stops.
-            recording?.append(pcm)
-            try writer.write(contentsOf: pcm)
-            samples += pcm.count / 4
-            let ms = samples / 16
-            pcm.withUnsafeBytes { check.add($0.bindMemory(to: Float.self)) }
-            let check = check
-            DispatchQueue.main.async { self.onMeter(ms, level, check) }
-        } catch { fail(error) }
-    }
-
-    func stop() {
+    private func close() {
         if let configurationObserver {
             NotificationCenter.default.removeObserver(configurationObserver)
             self.configurationObserver = nil
@@ -180,10 +187,79 @@ final class Microphone {
             tapInstalled = false
         }
         engine.stop()
+    }
+
+    private func interrupted() {
+        guard !recovering, !stopped else { return }
+        recovering = true
+        Diagnostics.shared.note("microphone interrupted")
+        close()
+        let last = clock.withLock { heard }
+        work.async {
+            self.consume(nil)  // What the old converter still holds.
+            self.converter = nil
+            self.gapSince = self.gapSince ?? last
+        }
+        reopen(1)
+    }
+
+    private func reopen(_ attempt: Int) {
+        guard !stopped else { return }
+        do {
+            let chosen = InputDevice.all().first { $0.id == wanted }
+            // Give a cable that slipped a moment before another microphone takes over.
+            if wanted != nil && chosen == nil && attempt < 5 { throw MicError.noDevice }
+            try open(chosen)
+            clock.withLock { heard = ProcessInfo.processInfo.systemUptime }
+            recovering = false
+            Diagnostics.shared.note("microphone back after \(attempt) attempts")
+            onChange(chosen ?? InputDevice.standard())
+        } catch {
+            guard attempt < 40 else { return fail(MicError.disconnected) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.reopen(attempt + 1) }
+        }
+    }
+
+    private func fail(_ error: Error) {
+        DispatchQueue.main.async {
+            guard !self.failed, !self.stopped else { return }
+            self.failed = true
+            Diagnostics.shared.note("microphone stopped: \((error as? MicError).map { "\($0)" } ?? "\((error as NSError).domain) \((error as NSError).code)")")
+            self.onError(error.localizedDescription)
+        }
+    }
+
+    /// Silence that keeps later remarks at their real time, in samples.
+    static func gap(from: TimeInterval, to: TimeInterval) -> Int { Int(max(0, min(longestGap, to - from)) * 16000) }
+
+    private func consume(_ buffer: AVAudioPCMBuffer?) {
+        do {
+            guard let converter else { return }
+            if buffer != nil, let since = gapSince {
+                gapSince = nil
+                let silence = Self.gap(from: since, to: ProcessInfo.processInfo.systemUptime)
+                guard recording.append(Data(count: silence * 4)) else { throw MicError.full }
+            }
+            let (pcm, level) = try converter.convert(buffer)
+            guard !pcm.isEmpty else { return }
+            guard recording.append(pcm) else { throw MicError.full }
+            let ms = recording.milliseconds
+            pcm.withUnsafeBytes { check.add($0.bindMemory(to: Float.self)) }
+            let check = check
+            DispatchQueue.main.async { self.onMeter(ms, level, check) }
+        } catch { fail(error) }
+    }
+
+    /// `done` runs on the main thread once the last sound is in the recording.
+    func stop(_ done: @escaping () -> Void = {}) {
+        stopped = true
+        watch?.invalidate()
+        close()
         work.async {
             self.consume(nil)
             self.converter = nil
-            try? self.writer.close()  // EOF requests the final whole-meeting pass.
+            self.recording.finish()
+            DispatchQueue.main.async(execute: done)
         }
     }
 }

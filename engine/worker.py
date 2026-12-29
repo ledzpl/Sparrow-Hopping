@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import BinaryIO, Callable
 
 from .alignment import Transcript
-from .assets import say
+from .assets import say, trace
 from .models import RATE
 
 HOP = 3 * RATE
@@ -110,7 +110,8 @@ def record(models, source: BinaryIO, emit: Callable):
                     try:
                         last = models.run(file, tail.start, tail.end)
                         draft = transcript.update(last, tail.start // 16, tail.end // 16)
-                    except Exception:
+                    except Exception as exc:
+                        trace(exc)
                         # The independent full pass can still recover the tail.
                         emit("warning", message=say("마지막 발언은 전체 분석 결과에서 확인해 주세요.",
                                                     "Check the last remarks in the final transcript."))
@@ -129,7 +130,8 @@ def record(models, source: BinaryIO, emit: Callable):
                     return
                 items = transcript.update(window, job.start // 16, job.end // 16, job.final)
                 failures = 0
-            except Exception:
+            except Exception as exc:
+                trace(exc)
                 failures += 1
                 if job.final:
                     emit("error", message=say("최종 분석에 실패했습니다. 표시된 실시간 기록을 저장할 수 있습니다.",

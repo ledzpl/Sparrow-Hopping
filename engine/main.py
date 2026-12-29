@@ -1,6 +1,7 @@
 """Private protocol for the macOS client. stdin is raw 16 kHz Float32 mono PCM."""
 
 import argparse
+import faulthandler
 import json
 import os
 import sys
@@ -17,6 +18,8 @@ def main():
     parser.add_argument("--max-speakers", type=int, default=0, choices=range(17))
     args = parser.parse_args()
 
+    # A crash in native code leaves the line it happened on in the local log.
+    faulthandler.enable()
     # Native libraries must never write directly into the control stream.
     output = os.fdopen(os.dup(1), "w", encoding="utf-8", buffering=1)
     os.dup2(2, 1)
@@ -27,7 +30,7 @@ def main():
         print(json.dumps({"event": event, **kwargs}, ensure_ascii=False, allow_nan=False),
               file=output, flush=True)
 
-    from engine.assets import ModelError, say, validate
+    from engine.assets import ModelError, say, trace, validate
     try:
         from engine.models import LocalModels
         from engine.worker import record
@@ -50,8 +53,10 @@ def main():
     except BrokenPipeError:
         return 1
     except ModelError as exc:
+        trace(exc.__cause__ or exc)
         emit("error", message=str(exc))
     except OSError as exc:
+        trace(exc)
         if exc.errno == 28:
             emit("error", message=say("저장 공간이 부족합니다. 여유 공간을 확보해 주세요.",
                                       "Not enough storage. Free up some space."))
@@ -62,6 +67,7 @@ def main():
         emit("error", message=say("메모리가 부족합니다. 사용하지 않는 앱을 닫고 다시 시도해 주세요.",
                                   "Not enough memory. Close apps you are not using and try again."))
     except Exception as exc:
+        trace(exc)
         # Never forward raw exceptions or meeting contents.
         emit("error", message=say(f"음성 처리 중 오류가 발생했습니다 ({type(exc).__name__}). 설정에서 내장 모델을 점검해 주세요.",
                                   f"Something went wrong while processing speech ({type(exc).__name__}). Check the built-in models in Settings."))

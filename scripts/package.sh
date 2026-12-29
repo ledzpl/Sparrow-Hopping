@@ -20,6 +20,6 @@ HANJARI_RESOURCES="$r" ./scripts/test.sh
 codesign --verify --deep --strict "$copy/$app"
 mv -f "$stage/$archive" "$archive"
 echo "완료  $PWD/$archive"
-shasum -a 256 "$archive"
+shasum -a 256 "$archive" | tee "$archive.sha256"
 # Only remove the extraction directory created by this run.
 "$app/Contents/Resources/python/bin/python3.13" -I -B -c 'import shutil,sys; shutil.rmtree(sys.argv[1])' "$stage"

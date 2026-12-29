@@ -1,4 +1,4 @@
-# Sparrow Hopping 0.9.0
+# Sparrow Hopping 0.10.0
 
 [English](#english) · [한국어](#한국어)
 
@@ -7,7 +7,7 @@
 An app for Apple silicon Macs that records a meeting with one microphone and writes down who said what in Korean. The transcript shows the time since the meeting started, the speaker's name and their words, and you can save it as a text file.
 
 - **No network needed.** Recording, speech recognition, speaker separation and voice memory all work with the internet off.
-- **Never leaves this Mac.** The app has no code that talks to a server. Turn off Wi-Fi and start a meeting to see for yourself.
+- **Never leaves this Mac.** The app runs in the macOS sandbox without permission to use the network, so macOS itself blocks every connection.
 - **Encrypted when saved.** Transcripts, recordings and remembered voices are saved with AES-256. Files you export are not encrypted.
 
 ![Sparrow Hopping start screen](docs/idle-en.png)
@@ -39,13 +39,14 @@ If there is no **Open Anyway** button on a work Mac, your organization may not a
 - **Language:** the app appears in Korean if Korean is above English in **System Settings → General → Language & Region**, and in English otherwise. You can set the language for this app alone under **Applications** on the same screen. Speech is always transcribed as Korean.
 - **Accuracy:** names, technical terms, distant voices and people talking over each other may be transcribed incorrectly. Words appear a few seconds late and may change until the final analysis is done, so check the final transcript. A bubble with three dots marks text still being analyzed, and two overlapping bubbles mark people talking at once.
 - **Better sound:** distance matters most, so keep the microphone close to the people speaking. Prefer a built-in or USB microphone, because Bluetooth ones have lower quality and favor one person. The app warns you when the input volume is 0, the sound distorts, or no sound comes in. macOS noise removal such as Voice Isolation is not used, because it is made for calls with one speaker and can remove distant voices.
-- **Voice memory:** on by default. When you name someone who has spoken for about 3 seconds or more, the app saves their name and voice traits (256 numbers) so it can name them in later meetings. After you enter a name, the bar at the bottom tells you whether the voice was saved. If a match is not certain, click the sparrow to see a suggested name. Automatic names can be wrong. Turn this off or delete saved voices in **Settings**.
-- **What is kept:** every meeting. Files are in `~/Library/Application Support/Sparrow Hopping/Meetings`, encrypted with AES-256. The key is in your login keychain, so the files cannot be opened on another Mac, and they are **lost if the key is deleted**. Export anything you must not lose. The file count, sizes and dates stay visible.
-- **Keychain prompt:** after an app update, macOS may ask whether Sparrow Hopping can use its key. Enter your Mac password and choose **Always Allow**.
-- **During a meeting:** the text is saved about every 30 seconds, but the sound is saved only after the meeting ends. If the app stops in the middle, the sound is lost.
-- **Saved voices:** names and voice traits are encrypted with the same key in `~/Library/Application Support/Sparrow Hopping/voices.json` until you delete them. A file from an earlier version is encrypted the first time you open this one, and earlier versions cannot read it afterwards. Voice traits can be sensitive personal data, so get participants' consent first.
+- **Voice memory:** off until you turn it on in **Settings** with the participants' consent. Then, when you name someone who has spoken for about 3 seconds or more, the app saves their name and voice traits (256 numbers) so it can name them in later meetings. The bar at the bottom tells you whether the voice was saved. If a match is not certain, click the sparrow to see a suggested name. Automatic names can be wrong. If you already used it in version 0.9, your choice is kept.
+- **What is kept:** every meeting. Files are in `~/Library/Containers/watson.sparrow.hopping/Data/Library/Application Support/Sparrow Hopping/Meetings`, encrypted with AES-256. The key is in your login keychain. **Without the key nothing can be opened**, so make a password-protected copy with **Settings → Key Backup** and keep it somewhere else. **Export All** under **Meetings** saves everything as readable files. The file count, sizes and dates stay visible.
+- **Coming from 0.9:** the first start copies your meetings and voices to the new place. The originals in `~/Library/Application Support/Sparrow Hopping` stay unchanged, so 0.9 still works, but new meetings do not appear there. Delete that folder yourself once everything is in place.
+- **Prompts after an update:** the app has no Apple certificate, so macOS may ask again about the microphone, the keychain key, or opening a changed app. For the key, enter your Mac password and choose **Always Allow**.
+- **If something fails:** text and sound are encrypted and saved about every 30 seconds. After a crash or power cut, the next start recovers the recording. If the speech engine stops, recording continues while it restarts. If the microphone is disconnected, recording goes on with the system microphone, and the gap is filled with silence. The app makes a sound if recording has to stop. Recording needs at least 1 GB of free space.
+- **Saved voices:** names and voice traits are encrypted with the same key in `~/Library/Containers/watson.sparrow.hopping/Data/Library/Application Support/Sparrow Hopping/voices.json` until you delete them. Voice traits can be sensitive personal data, so get participants' consent first.
 - **Shortcuts:** start **⌘R**, stop **⌘.**, new meeting **⌘N**, meetings **⌘L**, play or pause **⌘P**, export transcript **⌘S**, export recording **⇧⌘S**, copy transcript **⇧⌘C**, settings **⌘,**
-- **If the models do not run:** open **Settings** and click **Check** under **Built-in Models**. If files are missing, unzip the original ZIP into a new folder.
+- **If the models do not run:** open **Settings** and click **Check** under **Built-in Models**. If files are missing, unzip the original ZIP into a new folder. **Troubleshooting → Save Log** saves error codes for whoever supports you, without names, words or sound.
 
 [Model and library sources and licenses](licenses/THIRD_PARTY.md). The Korean section below has more detail, including how to build and test the app.
 
@@ -54,7 +55,7 @@ If there is no **Open Anyway** button on a work Mac, your organization may not a
 회의실에서 마이크 하나로 여러 사람의 한국어 발언을 기록하는 Apple Silicon Mac용 앱입니다. 회의가 시작된 뒤 흐른 시간, 화자 이름, 발언 순서로 전문을 표시하고 저장합니다.
 
 - **네트워크가 필요 없습니다.** 녹음, 음성 인식, 화자 구분, 목소리 기억이 모두 인터넷을 꺼도 작동합니다.
-- **이 Mac을 벗어나지 않습니다.** 앱에는 서버와 통신하는 기능이 없습니다. Wi-Fi를 끄고 회의를 시작해 직접 확인할 수 있습니다.
+- **이 Mac을 벗어나지 않습니다.** 앱은 네트워크 권한 없이 macOS 샌드박스에서 실행되므로, 모든 연결을 macOS가 차단합니다.
 - **암호화해 저장합니다.** 전문, 녹음, 기억한 목소리를 AES-256으로 암호화해 저장합니다. 내보낸 파일은 암호화되지 않습니다.
 
 ![Sparrow Hopping의 회의 준비 화면](docs/idle.png)
@@ -64,7 +65,7 @@ If there is no **Open Anyway** button on a work Mac, your organization may not a
 1. 이전 버전이 실행 중이면 **⌘Q**로 종료합니다. 이 폴더의 **Sparrow Hopping.app**을 엽니다. 다른 위치로 옮길 때는 **Sparrow Hopping-macOS.zip** 하나를 복사한 뒤 압축을 풀어 나온 앱을 엽니다. macOS가 실행을 막으면 [다른 Mac에서 처음 열기](#다른-mac에서-처음-열기)를 따르세요.
 2. 시작 화면의 **마이크**에서 회의실 마이크를 선택하고 테이블 중앙에 놓습니다. 참석자에게 녹음 사실을 알립니다.
 3. **회의 시작**을 누르고, 처음이면 마이크 접근을 허용합니다. 아래쪽의 **최대 인원**은 기본값이 **자동**입니다. 인원수 상한을 아는 경우에만 바꿉니다.
-4. 전깃줄에 앉은 참새가 참여자입니다. **화자 1** 같은 참새를 눌러 이름을 입력합니다. 이 회의에서 같은 화자로 분류된 앞뒤 발언에 모두 적용됩니다. **이 목소리 기억하기**가 켜져 있으면 다음 회의부터 이름을 자동으로 표시합니다.
+4. 전깃줄에 앉은 참새가 참여자입니다. **화자 1** 같은 참새를 눌러 이름을 입력합니다. 이 회의에서 같은 화자로 분류된 앞뒤 발언에 모두 적용됩니다. 설정에서 **목소리 기억**을 켜면 다음 회의부터 이름을 자동으로 표시합니다.
 5. **회의 종료**를 누르면 마이크가 꺼지고 최종 분석이 시작됩니다. 기다리기 어려우면 **실시간 기록으로 마치기**를 눌러 지금까지 표시된 전문을 쓸 수 있습니다. 발언 오른쪽 연필을 누르면 한 줄의 화자나 문장을 고칠 수 있습니다.
 6. 전문과 녹음은 자동으로 암호화해 보관하며, 제목은 **2026년 12월 30일 14시 12분**처럼 회의 시작 시각입니다. 시작 화면의 **회의록**에서 날짜, 이름, 발언으로 찾아 다시 열고, 듣고, 삭제할 수 있습니다. 발언의 시각을 누르면 그 부분부터 재생합니다.
 7. 다른 곳에서 쓸 파일이 필요하면 **내보내기**를 누릅니다. 내보낸 TXT와 M4A는 **암호화되지 않습니다**.
@@ -120,36 +121,43 @@ UTF-8 텍스트에 시간, 화자 이름과 발언만 들어갑니다. 화면에
 
 ### 목소리 기억
 
-- 기본으로 켜져 있습니다. 이름을 입력한 화자가 약 3초 이상 말하면 이름과 목소리 특징(숫자 256개)을 저장합니다. 목소리와 함께 녹음이나 발언 내용을 저장하지는 않습니다. 저장했는지는 화면 아래 막대에 표시됩니다.
+- 기본으로 꺼져 있습니다. 참여자의 동의를 받은 뒤 **설정**에서 켭니다. 0.9에서 이미 쓰고 있었다면 그 설정을 유지합니다. 켜면 이름을 입력한 화자가 약 3초 이상 말하면 이름과 목소리 특징(숫자 256개)을 저장합니다. 목소리와 함께 녹음이나 발언 내용을 저장하지는 않습니다. 저장했는지는 화면 아래 막대에 표시됩니다.
 - 다음 회의에서 비슷한 목소리가 약 3초 이상 들리면 이름과 **자동** 표시가 나타납니다. 그 전에는 **화자 1**처럼 보입니다. 비슷한 정도가 낮거나 두 사람과 비슷하면 이름을 붙이지 않습니다. 확실하지 않을 때 참새를 누르면 비슷한 목소리의 이름을 제안합니다. 같은 사람을 두 이름으로 저장했다면 하나를 삭제하세요.
 - 자동으로 붙은 이름은 틀릴 수 있습니다. 참새를 눌러 고치거나, 맞으면 그대로 **적용**을 누르세요. 확인한 목소리만 표본으로 추가되며 한 사람당 최근 8개를 보관합니다. TXT에는 자동 표시 없이 이름만 들어갑니다.
-- 시작 화면 오른쪽 위 **설정**의 **목소리 기억**에서 기능을 끄거나 저장된 목소리를 삭제합니다. 기능을 꺼도 저장된 목소리는 삭제할 때까지 남습니다.
-- `~/Library/Application Support/Sparrow Hopping/voices.json`에 저장하며 회의록과 같은 키로 암호화합니다. 이전 버전에서 만든 파일은 이 버전을 처음 열 때 암호화되며, 그 뒤에는 이전 버전에서 읽을 수 없습니다. 앱을 지워도 남으므로 필요 없으면 먼저 삭제하세요.
+- 시작 화면 오른쪽 위 **설정**의 **목소리 기억**에서 기능을 켜고 끄거나 저장된 목소리를 삭제합니다. 기능을 꺼도 저장된 목소리는 삭제할 때까지 남습니다.
+- `~/Library/Containers/watson.sparrow.hopping/Data/Library/Application Support/Sparrow Hopping/voices.json`에 저장하며 회의록과 같은 키로 암호화합니다. 앱을 지워도 남으므로 필요 없으면 먼저 삭제하세요.
 - 사람을 식별하기 위한 목소리 특징은 민감정보에 해당할 수 있습니다. 참여자에게 알리고 동의를 받은 뒤 사용하세요.
 
 ### 보관과 문제 해결
 
-- 녹음과 전사는 이 Mac에서 처리합니다. 모든 회의를 `~/Library/Application Support/Sparrow Hopping/Meetings`에 AES-256으로 암호화해 보관합니다. 파일 개수, 크기, 날짜는 암호화와 관계없이 보입니다.
-- 암호 키는 로그인 키체인에 있습니다. 그래서 파일만 다른 Mac에 복사하면 열 수 없고, **키가 지워지면 회의록을 되살릴 수 없습니다**. 잃으면 안 되는 회의는 내보내 두세요.
-- 앱을 업데이트한 뒤 macOS가 키체인 접근을 물을 수 있습니다. Mac 암호를 입력하고 **항상 허용**을 누르세요.
+- 녹음과 전사는 이 Mac에서 처리합니다. 모든 회의를 `~/Library/Containers/watson.sparrow.hopping/Data/Library/Application Support/Sparrow Hopping/Meetings`에 AES-256으로 암호화해 보관합니다. 파일 개수, 크기, 날짜는 암호화와 관계없이 보입니다.
+- **0.9에서 넘어올 때:** 처음 열면 기존 회의록과 목소리를 새 위치로 복사합니다. 원본은 `~/Library/Application Support/Sparrow Hopping`에 그대로 두므로 0.9도 계속 열 수 있지만, 새 회의는 0.9에 보이지 않습니다. 모두 옮겨진 것을 확인한 뒤 필요 없으면 원본 폴더를 직접 지우세요.
+- 암호 키는 로그인 키체인에 있습니다. **키가 지워지면 회의록을 열 수 없으니** **설정 → 암호 키 백업**에서 암호로 보호한 백업을 만들어 다른 곳에 보관하세요. 회의록의 **모두 내보내기**는 전체를 일반 파일로 저장합니다.
+- Apple 인증서 없이 만든 앱이라 업데이트한 뒤 macOS가 마이크, 키체인, 바뀐 앱 실행을 다시 물을 수 있습니다. 키체인은 Mac 암호를 입력하고 **항상 허용**을 누르세요.
 - 녹음 중 임시 파일은 암호화하지 않지만, 만든 직후 이름이 제거되어 앱이 비정상 종료되어도 남지 않습니다. 임시 공간은 1시간당 약 350 MB가 필요합니다.
-- 회의 중에는 전문만 약 30초마다 저장하고, 소리는 회의가 끝난 뒤 저장합니다. 도중에 앱이 꺼지면 그 회의의 소리는 남지 않습니다.
+- 회의 중에 전문과 소리를 약 30초마다 암호화해 저장합니다. 앱이나 Mac이 갑자기 꺼지면 다음에 열 때 녹음을 복구합니다. 마지막 30초가량은 남지 않을 수 있습니다. 회의 중 추가 공간은 1시간당 약 115 MB이고, 회의가 끝나면 압축본으로 바꿉니다. 여유 공간이 1 GB보다 적으면 녹음을 시작하지 않습니다.
+- 음성 엔진이 멈추면 녹음을 계속하면서 엔진을 다시 시작합니다. 세 번 넘게 실패하면 실시간 표시만 멈추고, 회의가 끝난 뒤 전체 녹음을 분석합니다.
+- **설정 → 문제 해결 → 기록 저장**으로 오류 기록을 파일로 만들 수 있습니다. 이름, 발언, 소리는 들어 있지 않습니다.
 - 모델이 실행되지 않으면 시작 화면 오른쪽 위 **설정**에서 내장 모델의 **점검**을 누릅니다. 파일 무결성과 두 모델의 실행을 마이크 없이 확인합니다. [점검 완료 화면](docs/checked.png). 파일이 불완전하면 원래 ZIP을 새 폴더에 다시 풀어 주세요.
-- 이전 버전의 설치 화면이나 읽기 토큰 입력란이 보인다면 이전 앱을 **⌘Q**로 종료하고 이 폴더의 **Sparrow Hopping.app**을 엽니다. 이 앱은 이전 버전의 사용자 라이브러리 폴더를 읽거나 수정하지 않습니다.
-- 마이크가 인식되지 않으면 **시스템 설정 → 개인정보 보호 및 보안 → 마이크**에서 **Sparrow Hopping**을 허용하고 **사운드 → 입력**에서 신호를 확인합니다. 회의 중에 입력 장치를 바꾸면 녹음이 중단될 수 있습니다.
+- 이전 버전의 설치 화면이나 읽기 토큰 입력란이 보인다면 이전 앱을 **⌘Q**로 종료하고 이 폴더의 **Sparrow Hopping.app**을 엽니다.
+- 마이크가 인식되지 않으면 **시스템 설정 → 개인정보 보호 및 보안 → 마이크**에서 **Sparrow Hopping**을 허용하고 **사운드 → 입력**에서 신호를 확인합니다. 회의 중에 마이크 연결이 끊기면 원래 마이크나 시스템 마이크로 녹음을 이어가고, 끊긴 동안은 무음으로 채웁니다. 20초 안에 마이크를 찾지 못하면 소리로 알리고 녹음을 마칩니다.
 
 ### 개발 및 검사
 
-사용자가 앱을 열 때는 빌드 과정이 필요 없습니다. 소스에서 다시 빌드할 때는 macOS Swift SDK, 재배치 가능한 Apple Silicon CPython 3.13과 [고정된 패키지 네 개](engine/requirements.txt), [고정한 모델 원본](engine/assets.py)이 필요합니다. HANJARI_PYTHON과 HANJARI_MODELS로 빌드 입력 경로를 지정할 수 있습니다. 기본값은 이 Mac에서 내려받은 이전 버전의 개발 환경과 모델 폴더입니다. 내장 모델 파일의 목록과 SHA-256을 검사한 뒤 별도 텐서 색인을 생성합니다.
+사용자가 앱을 열 때는 빌드 과정이 필요 없습니다. 소스에서 빌드하려면 macOS Swift SDK와 [uv](https://docs.astral.sh/uv)가 필요합니다. `bootstrap.sh`가 고정된 CPython 3.13, [해시로 고정한 패키지](engine/requirements.lock), [고정한 모델 원본](engine/assets.py)을 `.runtime`에 준비하고 SHA-256을 검사합니다. pyannote 모델은 Hugging Face에서 약관에 동의한 계정의 `HF_TOKEN`이 필요하며, 이미 받은 모델은 `--models-from 폴더`로 가져옵니다. HANJARI_PYTHON과 HANJARI_MODELS로 다른 경로를 지정할 수 있습니다. `SPARROW_IDENTITY`에 인증서 이름을 넣으면 그 인증서로 서명합니다.
 
 ~~~sh
+./scripts/bootstrap.sh
 ./scripts/build.sh
 ./scripts/test.sh
+./scripts/test-sandbox.sh
 ./scripts/render.sh
 ./scripts/package.sh
 ~~~
 
 검사는 실제 마이크를 열지 않습니다. 실제 모델로 전사하는 검사는 macOS가 네트워크 접근을 모두 차단한 상태에서 실행합니다([offline.sh](scripts/offline.sh)). 이 Mac에 있는 경우 pyannote 예제 녹음과 한국어 시스템 음성 미리듣기를 사용합니다. 시험 파일은 앱과 ZIP에 포함하지 않습니다. 패키징 단계에서 새 경로에 ZIP을 풀고 서명과 모델, Swift와 Python 통신, 실시간 결과와 UTF-8 출력을 검사합니다.
+
+`test.sh --fast`는 모델이 필요 없는 검사만 하며 [CI](.github/workflows/test.yml)에서도 실행합니다. `test-sandbox.sh`는 완성된 앱과 같은 권한으로 네트워크 차단, 기존 파일 보호, 키체인, 실제 전사를 확인합니다. 지원할 가장 느린 Mac에서는 `tests/soak.py`로 긴 회의의 처리 시간과 메모리를 재 보세요. 배포할 때는 ZIP과 함께 만들어지는 `.sha256` 파일을 같이 전달합니다.
 
 한국어 음성 미리듣기 세 개가 있는 Mac에서는 다음 명령으로 30초간 실제 입력 속도를 재현할 수 있습니다. 음량 차이, 약한 잔향과 잡음을 더한 한 채널 음성을 전송하고, 여섯 발언의 화자 순서와 시각 및 임시 파일 정리를 확인합니다. 실제 회의실에서의 정확도는 마이크와 음향 조건에 따라 달라집니다.
 

@@ -37,7 +37,8 @@ struct VoiceBook {
 
     private struct Contents: Codable {
         var model = "wespeaker-community-1"
-        var enabled = true
+        /// Voice traits identify a person, so keeping them is a choice, not a default.
+        var enabled = false
         var people: [KnownVoice] = []
     }
 
