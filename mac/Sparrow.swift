@@ -1,0 +1,346 @@
+import SwiftUI
+
+/// A chubby tree sparrow drawn with a shaky pen, one per person. The scarf carries
+/// the person's color. Its feet touch the bottom edge of the frame.
+struct Sparrow: View {
+    var color: Color
+    var size: CGFloat = 56
+    /// Talking: open beak, flapping wings, and lines redrawn like a flip book.
+    var singing = false
+    /// Smiling eyes only.
+    var happy = false
+    var facingLeft = false
+    /// Blinks now and then. Off for icons and lists.
+    var alive = false
+    @ViewState private var blinking = false
+    @ViewState private var drawing = 0
+    @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.colorScheme) private var scheme
+
+    private static let ink = Color(hex: 0x2A1F1B)
+    private static let cream = Color(hex: 0xFFF6E4)
+    private static let brown = Color(hex: 0xC0824F)
+    private static let bark = Color(hex: 0x8B5731)
+
+    var body: some View {
+        Canvas { context, area in
+            let s = area.width / 100
+            context.scaleBy(x: s, y: s)
+            draw(context)
+        }
+        .frame(width: size, height: size)
+        .scaleEffect(x: facingLeft ? -1 : 1)
+        .accessibilityHidden(true)
+        .task(id: [alive && !still, singing]) {
+            drawing = 0
+            guard alive && !still else { return }
+            while !Task.isCancelled {
+                if singing {
+                    try? await Task.sleep(for: .milliseconds(230))
+                    drawing = 1 - drawing
+                } else {
+                    try? await Task.sleep(for: .seconds(.random(in: 2.2...6)))
+                    blinking = !Task.isCancelled
+                    try? await Task.sleep(for: .milliseconds(130))
+                    blinking = false
+                }
+            }
+        }
+    }
+
+    private func oval(_ x: CGFloat, _ y: CGFloat, _ rx: CGFloat, _ ry: CGFloat, _ degrees: CGFloat = 0) -> Path {
+        Path(ellipseIn: CGRect(x: -rx, y: -ry, width: rx * 2, height: ry * 2))
+            .applying(CGAffineTransform(translationX: x, y: y).rotated(by: degrees * .pi / 180))
+    }
+
+    private func line(_ x1: CGFloat, _ y1: CGFloat, _ x2: CGFloat, _ y2: CGFloat) -> Path {
+        Path { p in
+            p.move(to: CGPoint(x: x1, y: y1))
+            p.addLine(to: CGPoint(x: x2, y: y2))
+        }
+    }
+
+    /// One plump shape for head and body, and the down poking out of it.
+    private func plumage(_ seed: CGFloat) -> (outline: Path, down: Path) {
+        let point = { (t: CGFloat, extra: CGFloat) -> CGPoint in
+            let shake = 1 + 0.007 * sin(3 * t + seed) + 0.006 * sin(9 * t + seed * 2.3)
+            let wide = 38 + 1.5 * sin(t)
+            return CGPoint(x: 52 + (wide * shake + extra) * cos(t), y: 53 + (36 * shake + extra) * sin(t))
+        }
+        var outline = Path(), down = Path()
+        outline.addLines((0..<140).map { point(CGFloat($0) / 140 * 2 * .pi - 1.9, 0) })
+        outline.closeSubpath()
+        for i in 0..<34 {
+            let n = CGFloat(i)
+            let t = (n + 0.3 * sin(n * 5.1 + seed)) / 34 * 2 * .pi
+            down.move(to: point(t, -1))
+            down.addLine(to: point(t + 0.05 * sin(n * 2.7 + seed), 3.4 + 1.3 * sin(n * 3.9 + seed)))
+        }
+        return (outline, down)
+    }
+
+    /// A folded or raised wing, pointing down before it is turned.
+    private func wing(_ x: CGFloat, _ y: CGFloat, _ degrees: CGFloat, _ scale: CGFloat = 1) -> (shape: Path, feathers: Path) {
+        let place = CGAffineTransform(translationX: x, y: y).rotated(by: degrees * .pi / 180).scaledBy(x: scale, y: scale)
+        let shape = Path { p in
+            p.move(to: CGPoint(x: -8, y: 0))
+            p.addCurve(to: CGPoint(x: 9, y: 1), control1: CGPoint(x: -6, y: -9), control2: CGPoint(x: 8, y: -8))
+            p.addQuadCurve(to: CGPoint(x: -3, y: 26), control: CGPoint(x: 9, y: 16))
+            p.addQuadCurve(to: CGPoint(x: -8, y: 0), control: CGPoint(x: -11, y: 12))
+        }
+        let feathers = Path { p in
+            for y in [6.0, 12.5] {
+                p.move(to: CGPoint(x: -6, y: y))
+                p.addQuadCurve(to: CGPoint(x: 0, y: y), control: CGPoint(x: -3, y: y + 5))
+                p.addQuadCurve(to: CGPoint(x: 5.5 - (y - 6) * 0.2, y: y - 1), control: CGPoint(x: 3, y: y + 4))
+            }
+        }
+        return (shape.applying(place), feathers.applying(place))
+    }
+
+    private func draw(_ context: GraphicsContext) {
+        let seed = 0.6 + CGFloat(drawing) * 1.9
+        let inkColor = GraphicsContext.Shading.color(Self.ink)
+        func ink(_ path: Path, _ width: CGFloat = 2.1, in target: GraphicsContext? = nil) {
+            (target ?? context).fill(Pen.line(path, width: width, seed: seed), with: inkColor)
+        }
+        /// Colored pencil: a flat layer that misses the outline a little, and visible strokes.
+        func pencil(_ path: Path, _ tint: Color, in target: GraphicsContext? = nil, slip: CGFloat = 1.1) {
+            var layer = target ?? context
+            let area = Pen.shape(path, seed: seed)
+            layer.translateBy(x: slip, y: slip * 0.6)
+            layer.fill(area, with: .color(tint.opacity(0.86)))
+            layer.clip(to: area)
+            let box = area.boundingRect
+            layer.fill(Pen.hatch(box, gap: 5.2, width: 1.9, seed: seed), with: .color(Self.ink.opacity(0.13)))
+            layer.fill(Pen.hatch(box.offsetBy(dx: 2.4, dy: 0), gap: 6.1, width: 1.5, seed: seed + 2),
+                       with: .color(.white.opacity(0.26)))
+        }
+        let (bird, down) = plumage(seed)
+
+        // Straight little tail with a notch.
+        let tail = Path { p in
+            p.move(to: CGPoint(x: 22, y: 66))
+            p.addLine(to: CGPoint(x: 2.5, y: 73.5))
+            p.addLine(to: CGPoint(x: 6.5, y: 78.5))
+            p.addLine(to: CGPoint(x: 5, y: 84))
+            p.addLine(to: CGPoint(x: 27, y: 81))
+            p.closeSubpath()
+        }
+        var legs = Path()
+        for x in [46.0, 61.0] {
+            legs.addPath(line(x, 87, x - 0.6, 96.5))
+            for toe in [-4.8, 0.4, 4.4] { legs.addPath(line(x - 0.6, 95, x + toe, 98.2)) }
+        }
+        let flap = CGFloat(drawing) * 14
+        let near = singing ? wing(20, 63, 128 + flap) : wing(24, 65, 14)
+        let far = singing ? wing(82, 60, -140 - flap * 0.6, 0.62) : nil
+
+        // On a dark background it becomes a die-cut sticker, so the pen lines stay visible.
+        if scheme == .dark {
+            for shape in [bird, down, tail, legs, near.shape] + (far.map { [$0.shape] } ?? []) {
+                context.stroke(shape, with: .color(Color(hex: 0xFFF9EF)),
+                               style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
+            }
+        }
+
+        ink(legs)
+        context.fill(Pen.shape(tail, seed: seed), with: .color(Self.cream))
+        pencil(tail, Self.bark)
+        ink(tail)
+        ink(line(9, 77.5, 21, 73.5), 1.4)
+        if let far {
+            context.fill(Pen.shape(far.shape, seed: seed), with: .color(Self.cream))
+            pencil(far.shape, Self.brown)
+            ink(far.shape)
+        }
+
+        ink(down, 1.7)
+        let skin = Pen.shape(bird, seed: seed)
+        context.fill(skin, with: .color(Self.cream))
+        var inside = context
+        inside.clip(to: skin)
+        // Chestnut from the brow, over the head and all the way down the back.
+        let back = Path { p in
+            p.move(to: CGPoint(x: 0, y: 5))
+            p.addLine(to: CGPoint(x: 100, y: 5))
+            p.addLine(to: CGPoint(x: 100, y: 38))
+            p.addQuadCurve(to: CGPoint(x: 65, y: 42), control: CGPoint(x: 78, y: 24))
+            p.addQuadCurve(to: CGPoint(x: 35, y: 38), control: CGPoint(x: 53, y: 25))
+            p.addQuadCurve(to: CGPoint(x: 32, y: 62), control: CGPoint(x: 23, y: 50))
+            p.addQuadCurve(to: CGPoint(x: 30, y: 100), control: CGPoint(x: 40, y: 82))
+            p.addLine(to: CGPoint(x: 0, y: 100))
+            p.closeSubpath()
+        }
+        pencil(back, Self.brown, in: inside)
+        for (x, y) in [(43.0, 22.0), (52.0, 19.5), (61.0, 21.5)] {
+            inside.fill(Pen.line(line(x, y, x - 0.8, y + 5.5), width: 2.1, seed: seed), with: .color(Self.bark))
+        }
+        // A few loose feathers on the tummy.
+        for (x, y) in [(50.0, 79.0), (58.0, 82.5), (66.0, 78.5)] {
+            let tuft = Path { p in
+                p.move(to: CGPoint(x: x - 2.2, y: y))
+                p.addQuadCurve(to: CGPoint(x: x + 2.2, y: y), control: CGPoint(x: x, y: y + 3.4))
+            }
+            inside.fill(Pen.line(tuft, width: 1.4, seed: seed), with: .color(Self.brown))
+        }
+        // Smudged blush with quick slanted strokes on top.
+        for (x, r) in [(47.5, 8.5), (82.0, 8.0)] {
+            inside.fill(oval(x, 52, r, r * 0.68), with: .radialGradient(
+                Gradient(colors: [Color(hex: 0xFF6F55).opacity(0.6), Color(hex: 0xFF8A66).opacity(0)]),
+                center: CGPoint(x: x, y: 52), startRadius: 0, endRadius: r))
+            for dx in [-3.0, 0.2, 3.2] {
+                inside.fill(Pen.line(line(x + dx - 1, 54, x + dx + 1.2, 50), width: 1.4, seed: seed),
+                            with: .color(Color(hex: 0xE8553F).opacity(0.75)))
+            }
+        }
+
+        // Scarf in the person's color.
+        let scarf = Path { p in
+            p.move(to: CGPoint(x: 8, y: 58))
+            p.addQuadCurve(to: CGPoint(x: 98, y: 58), control: CGPoint(x: 56, y: 67))
+            p.addLine(to: CGPoint(x: 98, y: 67.5))
+            p.addQuadCurve(to: CGPoint(x: 8, y: 67.5), control: CGPoint(x: 56, y: 77))
+            p.closeSubpath()
+        }
+        inside.fill(Pen.shape(scarf, seed: seed), with: .color(Self.cream))
+        pencil(scarf, color, in: inside, slip: 0.7)
+        ink(scarf, 2, in: inside)
+        ink(bird, 2.3)
+        let end = Path { p in
+            p.move(to: CGPoint(x: 71.5, y: 69))
+            p.addLine(to: CGPoint(x: 81, y: 67.5))
+            p.addLine(to: CGPoint(x: 83, y: 81))
+            p.addLine(to: CGPoint(x: 73.5, y: 83))
+            p.closeSubpath()
+        }
+        context.fill(Pen.shape(end, seed: seed), with: .color(Self.cream))
+        pencil(end, color, slip: 0.7)
+        ink(end, 2)
+        for x in [75.0, 78.2, 81.2] { ink(line(x, 82, x + 0.6, 86), 1.5) }
+
+        context.fill(Pen.shape(near.shape, seed: seed), with: .color(Self.cream))
+        pencil(near.shape, Self.brown)
+        context.fill(Pen.line(near.feathers, width: 2, seed: seed), with: .color(Self.cream))
+        ink(near.shape)
+
+        // Bean eyes and resolute little brows.
+        for (x, side) in [(52.5, 1.0), (76.5, -1.0)] {
+            if happy && !singing {
+                let smile = Path { p in
+                    p.move(to: CGPoint(x: x - 3.8, y: 45.8))
+                    p.addQuadCurve(to: CGPoint(x: x + 3.8, y: 45.5), control: CGPoint(x: x, y: 38.6))
+                }
+                ink(smile, 2.5)
+            } else if blinking {
+                ink(line(x - 3.4, 44.3, x + 3.4, 44.7), 2.4)
+            } else {
+                context.fill(Pen.shape(oval(x, 44, 2.6, 3.1, 8 * side), seed: seed + side, tremor: 0.35), with: inkColor)
+            }
+            ink(line(x - 3.4 * side, 35.3, x + 2 * side, 37.3), 2)
+        }
+
+        // Short cone of a beak.
+        let upper = Path { p in
+            p.move(to: CGPoint(x: 59.8, y: 48.5))
+            p.addQuadCurve(to: CGPoint(x: 70.2, y: 48.5), control: CGPoint(x: 65.1, y: 42.5))
+            p.addLine(to: CGPoint(x: 65.4, y: singing ? 51 : 54))
+            p.closeSubpath()
+        }
+        if singing {
+            let mouth = oval(65.1, 53, 4.2, 4.6 + CGFloat(drawing))
+            context.fill(Pen.shape(mouth, seed: seed), with: .color(Color(hex: 0xE4574F)))
+            ink(mouth, 1.8)
+            for (dx, y1, y2) in [(0.0, 21.0, 10.0), (4.0, 27.0, 20.0)] {
+                context.fill(Pen.line(line(86 + dx, y1, 91 + dx * 1.4, y2), width: 2.3, seed: seed), with: .color(.ink))
+            }
+        }
+        context.fill(Pen.shape(upper, seed: seed), with: .color(Color(hex: 0xF7B544)))
+        ink(upper, 1.8)
+    }
+}
+
+/// Crouch, stretch, hop and land softly whenever `beat` changes, unless Reduce Motion is on.
+struct Hop<Content: View>: View {
+    let beat: Int
+    @ViewBuilder let content: () -> Content
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    struct Pose {
+        var height: CGFloat = 0
+        var stretch: CGFloat = 1
+    }
+
+    var body: some View {
+        content().keyframeAnimator(initialValue: Pose(), trigger: still ? 0 : beat) { view, pose in
+            view.scaleEffect(x: 2 - pose.stretch, y: pose.stretch, anchor: .bottom).offset(y: -pose.height)
+        } keyframes: { _ in
+            KeyframeTrack(\.height) {
+                LinearKeyframe(0, duration: 0.09)
+                CubicKeyframe(15, duration: 0.15)
+                CubicKeyframe(0, duration: 0.14)
+                CubicKeyframe(6, duration: 0.10)
+                CubicKeyframe(0, duration: 0.10)
+            }
+            KeyframeTrack(\.stretch) {
+                CubicKeyframe(0.84, duration: 0.09)
+                CubicKeyframe(1.10, duration: 0.15)
+                CubicKeyframe(0.86, duration: 0.16)
+                CubicKeyframe(1.04, duration: 0.10)
+                SpringKeyframe(1, duration: 0.25, spring: .bouncy)
+            }
+        }
+    }
+}
+
+/// People waiting on a sagging wire. Also used while there is no transcript.
+struct WaitingWire: View {
+    /// Names remembered from earlier meetings, or empty for unnamed visitors.
+    let names: [String]
+    var beat = 0
+
+    var body: some View {
+        GeometryReader { area in
+            let w = area.size.width, base = area.size.height - 62, sag: CGFloat = 26
+            let shown = Array(names.prefix(5))
+            let count = shown.isEmpty ? 3 : shown.count
+            let step = min(136, w / CGFloat(count + 1))
+            ZStack(alignment: .topLeading) {
+                PenWire(sag: sag).offset(y: base - 6)
+                ForEach(0..<count, id: \.self) { i in
+                    // Unnamed birds sit unevenly, as birds do.
+                    let nudge = shown.isEmpty ? [-34.0, -8, 44][i] : 0
+                    let x = w / 2 + (CGFloat(i) - CGFloat(count - 1) / 2) * step + nudge
+                    let t = x / w
+                    let y = base + sag * 4 * t * (1 - t)
+                    let size: CGFloat = shown.isEmpty ? [108, 124, 100][i] : 108
+                    Hop(beat: beat) {
+                        Sparrow(color: shown.isEmpty ? .resting : .remembered, size: size,
+                                facingLeft: i == count - 1 && count > 1, alive: true)
+                    }.position(x: x, y: y - size / 2)
+                    if !shown.isEmpty {
+                        Text(shown[i]).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                            .foregroundStyle(Color.ink).frame(width: step - 10).position(x: x, y: y + 20)
+                    }
+                }
+            }
+        }.accessibilityElement(children: .ignore)
+            .accessibilityLabel(names.isEmpty ? "" : L("기억하는 목소리 ", "Remembered voices: ") + names.joined(separator: ", "))
+            .accessibilityHidden(names.isEmpty)
+    }
+}
+
+/// The icon is the same bird on the same wire.
+struct AppMark: View {
+    var size: CGFloat
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: size * 0.225, style: .continuous).fill(Color.marigold)
+            Rectangle().fill(Color(hex: 0x1D2224)).frame(height: max(1, size * 0.026))
+                .offset(y: size * 0.29)
+            Sparrow(color: Color(hex: 0x4F8FE8), size: size * 0.68).offset(x: -size * 0.01, y: -size * 0.055)
+        }.frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.225, style: .continuous))
+            .environment(\.colorScheme, .light)
+    }
+}

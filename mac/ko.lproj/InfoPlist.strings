@@ -1,0 +1,1 @@
+NSMicrophoneUsageDescription = "회의 음성을 화자별 문자로 변환합니다. 소리는 이 Mac에서만 처리하며 외부로 보내지 않습니다.";

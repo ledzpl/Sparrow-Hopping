@@ -1,0 +1,5 @@
+# Build inputs only. The end user never runs pip or uv.
+numpy==2.6.0
+scipy==1.18.1
+transcribe-cpp==0.6.0
+transcribe-cpp-native==0.6.0

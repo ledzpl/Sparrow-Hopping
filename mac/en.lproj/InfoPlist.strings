@@ -1,0 +1,1 @@
+NSMicrophoneUsageDescription = "Turns meeting speech into text by speaker. Audio is processed only on this Mac and is never sent anywhere.";

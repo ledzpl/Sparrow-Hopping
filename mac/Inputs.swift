@@ -1,0 +1,100 @@
+import CoreAudio
+import Foundation
+
+/// A microphone the Mac can record from.
+struct InputDevice: Identifiable, Equatable {
+    var device: AudioDeviceID
+    var id: String
+    var name: String
+    /// A headset microphone sends narrow, compressed sound and hears one person.
+    var bluetooth: Bool
+    /// The input volume in System Settings, if this device has one.
+    var volume: Float?
+
+    static func all() -> [InputDevice] {
+        list(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDevices).compactMap(read)
+    }
+
+    /// The input chosen in System Settings.
+    static func standard() -> InputDevice? {
+        var device = AudioDeviceID(0)
+        guard get(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultInputDevice, &device), device != 0 else { return nil }
+        return read(device)
+    }
+
+    private static func read(_ device: AudioDeviceID) -> InputDevice? {
+        guard !list(device, kAudioDevicePropertyStreams, kAudioObjectPropertyScopeInput).isEmpty,
+              let uid = text(device, kAudioDevicePropertyDeviceUID), let name = text(device, kAudioObjectPropertyName) else { return nil }
+        var transport = UInt32(0), hidden = UInt32(0), volume = Float32(0)
+        _ = get(device, kAudioDevicePropertyTransportType, &transport)
+        _ = get(device, kAudioDevicePropertyIsHidden, &hidden)
+        // macOS makes private aggregates for itself. They are not a choice.
+        guard hidden == 0, !uid.hasPrefix("CADefaultDeviceAggregate") else { return nil }
+        let known = get(device, kAudioDevicePropertyVolumeScalar, &volume, kAudioObjectPropertyScopeInput)
+        return InputDevice(device: device, id: uid, name: name,
+                           bluetooth: [kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE].contains(transport),
+                           volume: known ? volume : nil)
+    }
+
+    private static func address(_ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
+    }
+
+    private static func get<T>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ value: inout T,
+                               _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> Bool {
+        var where_ = address(selector, scope), size = UInt32(MemoryLayout<T>.size)
+        return AudioObjectGetPropertyData(object, &where_, 0, nil, &size, &value) == noErr
+    }
+
+    private static func text(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String? {
+        var value: Unmanaged<CFString>?
+        return get(object, selector, &value) ? value?.takeRetainedValue() as String? : nil
+    }
+
+    private static func list(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
+                             _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> [AudioObjectID] {
+        var where_ = address(selector, scope), size = UInt32(0)
+        guard AudioObjectGetPropertyDataSize(object, &where_, 0, nil, &size) == noErr, size > 0 else { return [] }
+        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        return AudioObjectGetPropertyData(object, &where_, 0, nil, &size, &ids) == noErr ? ids : []
+    }
+}
+
+/// Judges the sound itself. Bad placement cannot be repaired after the meeting.
+struct SoundCheck {
+    enum Verdict: Equatable { case listening, good, quiet, clipped, silent }
+
+    private var samples = 0
+    private var top: Float = 0
+    /// Loudness of the last ten seconds, one value per buffer.
+    private var recent: [(at: Int, clipped: Bool, peak: Float)] = []
+    private(set) var loudest: Float = 0
+
+    mutating func add(_ pcm: UnsafeBufferPointer<Float>) {
+        guard !pcm.isEmpty else { return }
+        var peak: Float = 0, sum: Float = 0, full = 0
+        for x in pcm {
+            let level = abs(x)
+            peak = max(peak, level)
+            sum += x * x
+            if level >= 0.985 { full += 1 }
+        }
+        samples += pcm.count
+        loudest = max(loudest, (sum / Float(pcm.count)).squareRoot())
+        recent.append((samples, full >= 3, peak))
+        recent.removeAll { $0.at < samples - 160_000 }
+    }
+
+    /// While recording. Quiet speech looks like a pause, so it is not judged here.
+    var live: Verdict {
+        if recent.filter(\.clipped).count >= 3 { return .clipped }
+        if samples >= 80_000, recent.allSatisfy({ $0.peak < 0.0003 }) { return .silent }
+        return .listening
+    }
+
+    /// After a test in which someone surely spoke.
+    var final: Verdict {
+        if [.clipped, .silent].contains(live) { return live }
+        return loudest < 0.0056 ? .quiet : .good  // -45 dBFS
+    }
+}

@@ -1,0 +1,16 @@
+.venv/
+.runtime/
+.cache/
+.build/
+__pycache__/
+*.pyc
+*.app/
+*.dmg
+.DS_Store
+*.gguf
+*.wav
+*.pcm
+*.log
+.env*
+
+/Sparrow Hopping-macOS.zip

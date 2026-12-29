@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+    <key>CFBundleIdentifier</key><string>local.hanjari.meeting</string>
+    <key>CFBundleExecutable</key><string>Sparrow Hopping</string>
+    <key>CFBundleName</key><string>Sparrow Hopping</string>
+    <key>CFBundleDisplayName</key><string>Sparrow Hopping</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleIconFile</key><string>Sparrow Hopping.icns</string>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleLocalizations</key><array><string>en</string><string>ko</string></array>
+    <key>CFBundleVersion</key><string>11</string>
+    <key>CFBundleShortVersionString</key><string>0.9.0</string>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSMicrophoneUsageDescription</key><string>Turns meeting speech into text by speaker. Audio is processed only on this Mac and is never sent anywhere.</string>
+    <key>NSHumanReadableCopyright</key><string>Cohere Transcribe 2.0 GGUF (Apache-2.0) · pyannote Community-1 (CC BY 4.0)</string>
+</dict></plist>

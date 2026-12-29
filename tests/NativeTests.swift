@@ -1,0 +1,182 @@
+import Foundation
+import AVFoundation
+import CryptoKit
+
+@main
+enum NativeTests {
+    /// The export must play back as the same sound, and never touch a good file on failure.
+    static func recording() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let kept = Recording()!
+        precondition(kept.samples == 0)
+        // Seven seconds that rise in pitch, in uneven pieces with one bad value.
+        var wave = (0..<112_000).map { i in Float(0.3 * sin(2 * Double.pi * (200 + Double(i) / 400) * Double(i) / 16000)) }
+        wave[50] = .nan
+        wave[51] = 9
+        for start in stride(from: 0, to: wave.count, by: 1371) {
+            kept.append(Array(wave[start..<min(start + 1371, wave.count)]).withUnsafeBytes { Data($0) })
+        }
+        precondition(kept.milliseconds == 7000 && !kept.incomplete)
+        let target = folder.appendingPathComponent("녹음.m4a")
+        try Data("old".utf8).write(to: target)
+        try kept.export(to: target)
+        let file = try AVAudioFile(forReading: target)
+        precondition(file.fileFormat.streamDescription.pointee.mFormatID == kAudioFormatMPEG4AAC)
+        let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))!
+        try file.read(into: buffer)
+        precondition(abs(Int(buffer.frameLength) - wave.count) < 4096)
+        // Compare the middle, allowing for a small encoder delay.
+        let sound = buffer.floatChannelData![0]
+        let best = (-2200...2200).map { shift -> Double in
+            var ab = 0.0, aa = 0.0, bb = 0.0
+            for i in stride(from: 40_000, to: 60_000, by: 3) {
+                let a = Double(wave[i]), b = Double(sound[i + shift])
+                ab += a * b; aa += a * a; bb += b * b
+            }
+            return ab / (aa * bb).squareRoot()
+        }.max()!
+        precondition(best > 0.98, "Export differs from the recording: \(best)")
+        precondition(try! FileManager.default.contentsOfDirectory(atPath: folder.path).count == 1)
+        let before = try Data(contentsOf: target)
+        do {
+            try kept.export(to: folder.appendingPathComponent("missing/x.m4a"))
+            preconditionFailure("A missing folder must fail")
+        } catch {}
+        precondition(try! Data(contentsOf: target) == before)
+        print("Recording kept without a file name and exported as M4A, match \(best)")
+    }
+
+    static func soundCheck() {
+        func judge(_ level: Float, seconds: Int = 6) -> SoundCheck {
+            var check = SoundCheck()
+            for _ in 0..<(seconds * 10) {
+                let part = (0..<1600).map { max(-1, min(1, level * sin(Float($0) * 0.2))) }
+                part.withUnsafeBufferPointer { check.add($0) }
+            }
+            return check
+        }
+        precondition(judge(0.2).live == .listening && judge(0.2).final == .good)
+        precondition(judge(0.004).live == .listening && judge(0.004).final == .quiet)
+        precondition(judge(3).live == .clipped && judge(3).final == .clipped)
+        precondition(judge(0).live == .silent && judge(0, seconds: 3).live == .listening)
+        // Old clipping is forgiven after ten seconds.
+        var check = judge(3)
+        let calm = (0..<1600).map { 0.1 * sin(Float($0) * 0.2) }
+        for _ in 0..<101 { calm.withUnsafeBufferPointer { check.add($0) } }
+        precondition(check.live == .listening)
+        let all = InputDevice.all()
+        precondition(InputDevice.standard().map { input in all.contains { $0.id == input.id } } ?? true)
+        print("Sound check OK, input devices \(all.count)")
+    }
+
+    /// Interfaces and microphone arrays often do not say where their channels are.
+    static func manyChannels() throws {
+        for (count, tag) in [(3, kAudioChannelLayoutTag_DiscreteInOrder | 3), (4, kAudioChannelLayoutTag_Unknown | 4),
+                             (4, kAudioChannelLayoutTag_Quadraphonic), (8, kAudioChannelLayoutTag_DiscreteInOrder | 8)] {
+            for interleaved in [false, true] {
+                for active in [[0], [count - 1], Array(0..<count)] {
+                    let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 48000, interleaved: interleaved,
+                                               channelLayout: AVAudioChannelLayout(layoutTag: tag)!)
+                    let convert = try Resampler(format)
+                    var data = Data()
+                    for part in 0..<12 {
+                        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4000)!
+                        buffer.frameLength = 4000
+                        for channel in 0..<count {
+                            for i in 0..<4000 {
+                                buffer.floatChannelData![channel][i * buffer.stride] =
+                                    active.contains(channel) ? 0.3 * sin(Float(part * 4000 + i) * 0.05) : 0
+                            }
+                        }
+                        data.append(try convert.convert(buffer).0)
+                    }
+                    data.append(try convert.convert(nil).0)
+                    let peak = data.withUnsafeBytes { $0.bindMemory(to: Float.self).map(abs).max()! }
+                    precondition(abs(peak - 0.3) < 0.03 && abs(data.count / 4 - 16000) < 100, "\(count) channels, peak \(peak)")
+                }
+            }
+        }
+        print("Three or more channels are mixed, not silenced OK")
+    }
+
+    static func keyQuestions() throws {
+        var asked = 0, allowed = false
+        let store = KeyStore { _ in
+            asked += 1
+            if !allowed { throw Library.Failure.keyRefused }
+            return SymmetricKey(size: .bits256)
+        }
+        for _ in 0..<5 { precondition((try? store.key(create: true)) == nil) }
+        precondition(asked == 1)
+        allowed = true
+        store.retry()
+        for _ in 0..<5 { precondition(try! store.key(create: true) != nil) }
+        precondition(asked == 2)
+        print("Keychain is asked once until the user retries OK")
+    }
+
+    static func main() throws {
+        try manyChannels()
+        try keyQuestions()
+        soundCheck()
+        try recording()
+        Language.korean = true
+        var meeting = Meeting.sample
+        precondition(timestamp(1000 * 60 * 60 * 105 + 62432) == "105:01:02")
+        precondition(meeting.participants == ["s1", "s2", "s3"])
+        meeting.rename("s1", "  오 \n지은  ")
+        precondition(meeting.plainText.components(separatedBy: "오 지은").count == 4)
+        precondition(meeting.plainText.hasPrefix("[00:00:01] 오 지은  오늘은"))
+        precondition(meeting.plainText.split(separator: "\n").count == meeting.rows.count)
+        let share = meeting.speakingShare
+        precondition(abs(share.values.reduce(0, +) - 1) < 1e-9 && share["s1"]! > share["s3"]!)
+        precondition(meeting.lastSpoke("s3") == 24800 && meeting.lastSpoke("s9") == 0)
+        meeting.rename("s1", "")
+        precondition(meeting.name("s1") == "화자 1")
+        precondition(meeting.name("unknown") == "화자 미확인")
+        Language.korean = false
+        precondition(meeting.name("s1") == "Speaker 1" && meeting.name("unknown") == "Unknown speaker")
+        precondition(Meeting.sample.name("s1") == "Minseo" && MicError.noDevice.localizedDescription.hasPrefix("Choose"))
+        Language.korean = true
+        let json = #"{"event":"transcript","rows":[{"start":100,"end":250,"speaker":"s2","text":"네.","overlap":false,"pending":true}],"through":3000}"#
+        let msg = try JSONDecoder().decode(Report.self, from: Data(json.utf8))
+        precondition(msg.rows?.first?.pending == true && msg.through == 3000)
+        print("Transcript, speaker names, UTF-8 export, time and protocol OK")
+        for rate in [16000, 44100, 48000, 96000] {
+            for channels in [1, 2] {
+                let format = AVAudioFormat(standardFormatWithSampleRate: Double(rate), channels: UInt32(channels))!
+                let convert = try Resampler(format)
+                var data = Data()
+                var cursor = 0
+                let total = rate * 3
+                while cursor < total {
+                    let n = min(4096, total - cursor)
+                    let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: UInt32(n))!
+                    buffer.frameLength = UInt32(n)
+                    for channel in 0..<channels {
+                        let p = buffer.floatChannelData![channel]
+                        for i in 0..<n {
+                            p[i] = 0.18 * Float(sin(2 * Double.pi * 440 * Double(cursor + i) / Double(rate)))
+                        }
+                    }
+                    let (chunk, level) = try convert.convert(buffer)
+                    precondition(level >= 0 && level <= 1)
+                    data.append(chunk)
+                    cursor += n
+                }
+                data.append(try convert.convert(nil).0)
+                let count = data.count / 4
+                let rms = data.withUnsafeBytes { raw -> Double in
+                    let floats = raw.bindMemory(to: Float.self)
+                    return sqrt(floats.reduce(0.0) { $0 + Double($1 * $1) } / Double(count))
+                }
+                print("\(rate) Hz, \(channels) channel -> \(count) samples, rms \(rms)")
+                precondition(abs(count - 48000) <= 100)
+                precondition(rms > 0.08 && rms < 0.25)
+            }
+        }
+        print("Native checks OK")
+    }
+}
