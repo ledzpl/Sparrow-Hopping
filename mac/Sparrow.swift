@@ -12,15 +12,18 @@ struct Sparrow: View {
     var facingLeft = false
     /// Blinks now and then. Off for icons and lists.
     var alive = false
+    /// A greeting is a single pose. Only a person speaking keeps flapping.
+    var greeting = false
     @ViewState private var blinking = false
     @ViewState private var drawing = 0
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.controlActiveState) private var window
 
-    private static let ink = Color(hex: 0x2A1F1B)
-    private static let cream = Color(hex: 0xFFF6E4)
-    private static let brown = Color(hex: 0xC0824F)
-    private static let bark = Color(hex: 0x8B5731)
+    private static let ink = Color(hex: 0x3A231D)
+    private static let cream = Color(hex: 0xFFF5DA)
+    private static let brown = Color(hex: 0xB97038)
+    private static let bark = Color(hex: 0x864124)
 
     var body: some View {
         Canvas { context, area in
@@ -31,12 +34,14 @@ struct Sparrow: View {
         .frame(width: size, height: size)
         .scaleEffect(x: facingLeft ? -1 : 1)
         .accessibilityHidden(true)
-        .task(id: [alive && !still, singing]) {
+        .task(id: [alive && !still && window != .inactive, singing]) {
             drawing = 0
-            guard alive && !still else { return }
+            blinking = false
+            guard alive && !still && window != .inactive else { return }
             while !Task.isCancelled {
-                if singing {
+                if singing && !greeting {
                     try? await Task.sleep(for: .milliseconds(230))
+                    guard !Task.isCancelled else { return }
                     drawing = 1 - drawing
                 } else {
                     try? await Task.sleep(for: .seconds(.random(in: 2.2...6)))
@@ -70,11 +75,11 @@ struct Sparrow: View {
         var outline = Path(), down = Path()
         outline.addLines((0..<140).map { point(CGFloat($0) / 140 * 2 * .pi - 1.9, 0) })
         outline.closeSubpath()
-        for i in 0..<34 {
+        for i in 0..<23 {
             let n = CGFloat(i)
-            let t = (n + 0.3 * sin(n * 5.1 + seed)) / 34 * 2 * .pi
+            let t = (n + 0.3 * sin(n * 5.1 + seed)) / 23 * 2 * .pi
             down.move(to: point(t, -1))
-            down.addLine(to: point(t + 0.05 * sin(n * 2.7 + seed), 3.4 + 1.3 * sin(n * 3.9 + seed)))
+            down.addLine(to: point(t + 0.05 * sin(n * 2.7 + seed), 2.3 + 1.2 * sin(n * 3.9 + seed)))
         }
         return (outline, down)
     }
@@ -101,20 +106,25 @@ struct Sparrow: View {
     private func draw(_ context: GraphicsContext) {
         let seed = 0.6 + CGFloat(drawing) * 1.9
         let inkColor = GraphicsContext.Shading.color(Self.ink)
-        func ink(_ path: Path, _ width: CGFloat = 2.1, in target: GraphicsContext? = nil) {
-            (target ?? context).fill(Pen.line(path, width: width, seed: seed), with: inkColor)
+        let softShadow = Color(hex: 0x9D4B28)
+        func ink(_ path: Path, _ width: CGFloat = 1.9, in target: GraphicsContext? = nil) {
+            (target ?? context).fill(Pen.line(path, width: width, seed: seed, tremor: 0.38), with: inkColor)
         }
         /// Colored pencil: a flat layer that misses the outline a little, and visible strokes.
-        func pencil(_ path: Path, _ tint: Color, in target: GraphicsContext? = nil, slip: CGFloat = 1.1) {
+        func pencil(_ path: Path, _ tint: Color, in target: GraphicsContext? = nil, slip: CGFloat = 0.6) {
             var layer = target ?? context
             let area = Pen.shape(path, seed: seed)
             layer.translateBy(x: slip, y: slip * 0.6)
-            layer.fill(area, with: .color(tint.opacity(0.86)))
+            layer.fill(area, with: .color(tint))
             layer.clip(to: area)
             let box = area.boundingRect
-            layer.fill(Pen.hatch(box, gap: 5.2, width: 1.9, seed: seed), with: .color(Self.ink.opacity(0.13)))
+            layer.fill(area, with: .linearGradient(Gradient(colors: [
+                .white.opacity(0.22), .white.opacity(0.02), Self.bark.opacity(0.24)
+            ]), startPoint: CGPoint(x: box.midX, y: box.minY), endPoint: CGPoint(x: box.midX - box.width * 0.25, y: box.maxY)))
+            guard size > 36 else { return }
+            layer.fill(Pen.hatch(box, gap: 5.2, width: 1.8, seed: seed), with: .color(Self.ink.opacity(0.085)))
             layer.fill(Pen.hatch(box.offsetBy(dx: 2.4, dy: 0), gap: 6.1, width: 1.5, seed: seed + 2),
-                       with: .color(.white.opacity(0.26)))
+                       with: .color(.white.opacity(0.16)))
         }
         let (bird, down) = plumage(seed)
 
@@ -136,11 +146,11 @@ struct Sparrow: View {
         let near = singing ? wing(20, 63, 128 + flap) : wing(24, 65, 14)
         let far = singing ? wing(82, 60, -140 - flap * 0.6, 0.62) : nil
 
-        // On a dark background it becomes a die-cut sticker, so the pen lines stay visible.
+        // A narrow rim of reflected light separates the wing tips from the night sky.
         if scheme == .dark {
             for shape in [bird, down, tail, legs, near.shape] + (far.map { [$0.shape] } ?? []) {
-                context.stroke(shape, with: .color(Color(hex: 0xFFF9EF)),
-                               style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
+                context.stroke(shape, with: .color(Color(hex: 0xFFE2B8).opacity(0.84)),
+                               style: StrokeStyle(lineWidth: 4.5, lineCap: .round, lineJoin: .round))
             }
         }
 
@@ -160,6 +170,9 @@ struct Sparrow: View {
         context.fill(skin, with: .color(Self.cream))
         var inside = context
         inside.clip(to: skin)
+        inside.fill(skin, with: .radialGradient(Gradient(colors: [
+            .white.opacity(0.75), Self.cream, Color(hex: 0xEABF8F)
+        ]), center: CGPoint(x: 62, y: 43), startRadius: 5, endRadius: 52))
         // Chestnut from the brow, over the head and all the way down the back.
         let back = Path { p in
             p.move(to: CGPoint(x: 0, y: 5))
@@ -172,7 +185,14 @@ struct Sparrow: View {
             p.addLine(to: CGPoint(x: 0, y: 100))
             p.closeSubpath()
         }
+        var backShadow = inside
+        backShadow.translateBy(x: -0.5, y: 2)
+        backShadow.fill(back, with: .color(softShadow.opacity(0.16)))
         pencil(back, Self.brown, in: inside)
+        // Warm rim light over the crown.
+        inside.stroke(bird, with: .linearGradient(Gradient(colors: [.yellow.opacity(0.53), .clear]),
+                      startPoint: CGPoint(x: 64, y: 10), endPoint: CGPoint(x: 64, y: 42)),
+                      style: StrokeStyle(lineWidth: 8, lineCap: .round))
         for (x, y) in [(43.0, 22.0), (52.0, 19.5), (61.0, 21.5)] {
             inside.fill(Pen.line(line(x, y, x - 0.8, y + 5.5), width: 2.1, seed: seed), with: .color(Self.bark))
         }
@@ -203,10 +223,19 @@ struct Sparrow: View {
             p.addQuadCurve(to: CGPoint(x: 8, y: 67.5), control: CGPoint(x: 56, y: 77))
             p.closeSubpath()
         }
+        var fold = inside
+        fold.translateBy(x: -0.7, y: 2.9)
+        fold.fill(scarf, with: .color(Self.bark.opacity(0.22)))
         inside.fill(Pen.shape(scarf, seed: seed), with: .color(Self.cream))
         pencil(scarf, color, in: inside, slip: 0.7)
-        ink(scarf, 2, in: inside)
-        ink(bird, 2.3)
+        let seam = Path { path in
+            path.move(to: .init(x: 32, y: 63.6))
+            path.addQuadCurve(to: .init(x: 88, y: 62.6), control: .init(x: 58, y: 66))
+        }
+        inside.stroke(seam, with: .color(.white.opacity(0.57)),
+                      style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [2.1, 2.5]))
+        ink(scarf, 1.7, in: inside)
+        ink(bird, 2.15)
         let end = Path { p in
             p.move(to: CGPoint(x: 71.5, y: 69))
             p.addLine(to: CGPoint(x: 81, y: 67.5))
@@ -219,12 +248,14 @@ struct Sparrow: View {
         ink(end, 2)
         for x in [75.0, 78.2, 81.2] { ink(line(x, 82, x + 0.6, 86), 1.5) }
 
+        let wingShadow = near.shape.applying(CGAffineTransform(translationX: 1.8, y: 2.6))
+        inside.fill(wingShadow, with: .color(Self.ink.opacity(0.21)))
         context.fill(Pen.shape(near.shape, seed: seed), with: .color(Self.cream))
         pencil(near.shape, Self.brown)
         context.fill(Pen.line(near.feathers, width: 2, seed: seed), with: .color(Self.cream))
         ink(near.shape)
 
-        // Bean eyes and resolute little brows.
+        // Bean eyes with tiny catch lights.
         for (x, side) in [(52.5, 1.0), (76.5, -1.0)] {
             if happy && !singing {
                 let smile = Path { p in
@@ -235,9 +266,14 @@ struct Sparrow: View {
             } else if blinking {
                 ink(line(x - 3.4, 44.3, x + 3.4, 44.7), 2.4)
             } else {
-                context.fill(Pen.shape(oval(x, 44, 2.6, 3.1, 8 * side), seed: seed + side, tremor: 0.35), with: inkColor)
+                context.fill(Pen.shape(oval(x, 44, 2.95, 3.45, 5 * side), seed: seed + side, tremor: 0.2), with: inkColor)
+                context.fill(oval(x + 0.85, 42.8, 0.89, 0.9), with: .color(.white))
             }
-            ink(line(x - 3.4 * side, 35.3, x + 2 * side, 37.3), 2)
+            let brow = Path { p in
+                p.move(to: CGPoint(x: x - 4 * side, y: 36.8))
+                p.addQuadCurve(to: CGPoint(x: x + 1.3 * side, y: 35.9), control: CGPoint(x: x - 2 * side, y: 34.2))
+            }
+            inside.stroke(brow, with: .color(Self.bark), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
         }
 
         // Short cone of a beak.
@@ -248,8 +284,9 @@ struct Sparrow: View {
             p.closeSubpath()
         }
         if singing {
-            let mouth = oval(65.1, 53, 4.2, 4.6 + CGFloat(drawing))
-            context.fill(Pen.shape(mouth, seed: seed), with: .color(Color(hex: 0xE4574F)))
+            let mouth = oval(65.1, 53, 4.3, 4.9 + CGFloat(drawing))
+            context.fill(Pen.shape(mouth, seed: seed), with: .color(Color(hex: 0xB34943)))
+            context.fill(oval(65.1, 55.2, 2.8, 1.9), with: .color(Color(hex: 0xFF9381)))
             ink(mouth, 1.8)
             for (dx, y1, y2) in [(0.0, 21.0, 10.0), (4.0, 27.0, 20.0)] {
                 context.fill(Pen.line(line(86 + dx, y1, 91 + dx * 1.4, y2), width: 2.3, seed: seed), with: .color(.ink))
@@ -272,75 +309,56 @@ struct Hop<Content: View>: View {
     }
 
     var body: some View {
-        content().keyframeAnimator(initialValue: Pose(), trigger: still ? 0 : beat) { view, pose in
-            view.scaleEffect(x: 2 - pose.stretch, y: pose.stretch, anchor: .bottom).offset(y: -pose.height)
-        } keyframes: { _ in
-            KeyframeTrack(\.height) {
-                LinearKeyframe(0, duration: 0.09)
-                CubicKeyframe(15, duration: 0.15)
-                CubicKeyframe(0, duration: 0.14)
-                CubicKeyframe(6, duration: 0.10)
-                CubicKeyframe(0, duration: 0.10)
-            }
-            KeyframeTrack(\.stretch) {
-                CubicKeyframe(0.84, duration: 0.09)
-                CubicKeyframe(1.10, duration: 0.15)
-                CubicKeyframe(0.86, duration: 0.16)
-                CubicKeyframe(1.04, duration: 0.10)
-                SpringKeyframe(1, duration: 0.25, spring: .bouncy)
+        if still {
+            content()
+        } else {
+            content().keyframeAnimator(initialValue: Pose(), trigger: beat) { view, pose in
+                view.scaleEffect(x: 2 - pose.stretch, y: pose.stretch, anchor: .bottom).offset(y: -pose.height)
+            } keyframes: { _ in
+                KeyframeTrack(\.height) {
+                    LinearKeyframe(0, duration: 0.09)
+                    CubicKeyframe(15, duration: 0.15)
+                    CubicKeyframe(0, duration: 0.14)
+                    CubicKeyframe(6, duration: 0.10)
+                    CubicKeyframe(0, duration: 0.10)
+                }
+                KeyframeTrack(\.stretch) {
+                    CubicKeyframe(0.84, duration: 0.09)
+                    CubicKeyframe(1.10, duration: 0.15)
+                    CubicKeyframe(0.86, duration: 0.16)
+                    CubicKeyframe(1.04, duration: 0.10)
+                    SpringKeyframe(1, duration: 0.25, spring: .bouncy)
+                }
             }
         }
     }
 }
 
-/// People waiting on a sagging wire. Also used while there is no transcript.
-struct WaitingWire: View {
-    /// Names remembered from earlier meetings, or empty for unnamed visitors.
-    let names: [String]
-    var beat = 0
-
-    var body: some View {
-        GeometryReader { area in
-            let w = area.size.width, base = area.size.height - 62, sag: CGFloat = 26
-            let shown = Array(names.prefix(5))
-            let count = shown.isEmpty ? 3 : shown.count
-            let step = min(136, w / CGFloat(count + 1))
-            ZStack(alignment: .topLeading) {
-                PenWire(sag: sag).offset(y: base - 6)
-                ForEach(0..<count, id: \.self) { i in
-                    // Unnamed birds sit unevenly, as birds do.
-                    let nudge = shown.isEmpty ? [-34.0, -8, 44][i] : 0
-                    let x = w / 2 + (CGFloat(i) - CGFloat(count - 1) / 2) * step + nudge
-                    let t = x / w
-                    let y = base + sag * 4 * t * (1 - t)
-                    let size: CGFloat = shown.isEmpty ? [108, 124, 100][i] : 108
-                    Hop(beat: beat) {
-                        Sparrow(color: shown.isEmpty ? .resting : .remembered, size: size,
-                                facingLeft: i == count - 1 && count > 1, alive: true)
-                    }.position(x: x, y: y - size / 2)
-                    if !shown.isEmpty {
-                        Text(shown[i]).font(.system(size: 13, weight: .medium)).lineLimit(1)
-                            .foregroundStyle(Color.ink).frame(width: step - 10).position(x: x, y: y + 20)
-                    }
-                }
-            }
-        }.accessibilityElement(children: .ignore)
-            .accessibilityLabel(names.isEmpty ? "" : L("기억하는 목소리 ", "Remembered voices: ") + names.joined(separator: ", "))
-            .accessibilityHidden(names.isEmpty)
-    }
-}
-
-/// The icon is the same bird on the same wire.
+/// One expressive silhouette at Dock size, with simplified feathers at 16 and 32 px.
 struct AppMark: View {
     var size: CGFloat
     var body: some View {
+        let square = RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
+        let tiny = size < 36
         ZStack {
-            RoundedRectangle(cornerRadius: size * 0.225, style: .continuous).fill(Color.marigold)
-            Rectangle().fill(Color(hex: 0x1D2224)).frame(height: max(1, size * 0.026))
-                .offset(y: size * 0.29)
-            Sparrow(color: Color(hex: 0x4F8FE8), size: size * 0.68).offset(x: -size * 0.01, y: -size * 0.055)
-        }.frame(width: size, height: size)
-            .clipShape(RoundedRectangle(cornerRadius: size * 0.225, style: .continuous))
-            .environment(\.colorScheme, .light)
+            square.fill(LinearGradient(colors: [Color(hex: 0xFFE59C), Color(hex: 0xFFBE55), Color(hex: 0xEF8C30)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing))
+            if !tiny {
+                Circle().fill(RadialGradient(colors: [Color(hex: 0xFFF5C7), .clear], center: .center, startRadius: 0, endRadius: size * 0.5))
+                    .offset(x: size * 0.14, y: -size * 0.18)
+            }
+            Path { path in
+                path.move(to: .init(x: 0, y: size * 0.765))
+                path.addQuadCurve(to: .init(x: size, y: size * 0.765), control: .init(x: size * 0.5, y: size * 0.87))
+            }.stroke(Color(hex: 0x453127), lineWidth: max(1, size * 0.021))
+            Sparrow(color: Color(hex: 0x3C84CC), size: size * (tiny ? 0.87 : 0.78), singing: !tiny)
+                .offset(x: -size * 0.005, y: -size * (tiny ? 0.11 : 0.072))
+                .shadow(color: Color(hex: 0x8B401F).opacity(0.23), radius: size * 0.018, y: size * 0.026)
+        }
+        .frame(width: size, height: size)
+        .clipShape(square)
+        .overlay(square.strokeBorder(LinearGradient(colors: [.white.opacity(0.58), .white.opacity(0.08), .black.opacity(0.11)],
+                                                    startPoint: .top, endPoint: .bottom), lineWidth: size * 0.011))
+        .environment(\.colorScheme, .light)
     }
 }

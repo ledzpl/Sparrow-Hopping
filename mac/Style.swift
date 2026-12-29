@@ -1,41 +1,64 @@
 import AppKit
 import SwiftUI
 
-// Color belongs to people. Everything else stays neutral, in light and dark.
+// Warm paper and deep pine carry through from the sky to the reading surface.
 extension Color {
     init(hex: UInt32) { self.init(nsColor: NSColor(hex: hex)) }
 
-    init(light: UInt32, dark: UInt32) {
+    init(light: UInt32, dark: UInt32, highLight: UInt32? = nil, highDark: UInt32? = nil) {
         self.init(nsColor: NSColor(name: nil) { appearance in
-            NSColor(hex: appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light)
+            switch appearance.bestMatch(from: [.accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua,
+                                                .aqua, .darkAqua]) {
+            case .accessibilityHighContrastAqua: return NSColor(hex: highLight ?? light)
+            case .accessibilityHighContrastDarkAqua: return NSColor(hex: highDark ?? dark)
+            case .darkAqua: return NSColor(hex: dark)
+            default: return NSColor(hex: light)
+            }
         })
     }
 
-    static let canvas = Color(light: 0xFFFFFF, dark: 0x171A1B)
-    static let panel = Color(light: 0xFFFFFF, dark: 0x22282B)
-    static let raised = Color(light: 0xF3F5F6, dark: 0x252A2C)
-    static let subtle = Color(light: 0xDDE3E6, dark: 0x363D40)
-    static let wire = Color(light: 0x3C474B, dark: 0x8C989C)
-    static let ink = Color(light: 0x1A1F21, dark: 0xECEFF0)
-    static let secondaryInk = Color(light: 0x546064, dark: 0xA6B0B3)
-    static let resting = Color(light: 0x94A1A7, dark: 0x7E8B90)
-    static let remembered = Color(light: 0x7F9BB5, dark: 0x9DB6CC)
-    static let stopRed = Color(light: 0xC22F3E, dark: 0xFF8088)
-    static let recordRed = Color(hex: 0xC93343)
-    static let leaf = Color(light: 0x0B6650, dark: 0x4FCBA6)
-    static let caution = Color(light: 0x84500F, dark: 0xF0B567)
-    static let marigold = Color(hex: 0xF7BC35)
+    static let canvas = Color(light: 0xFAF9F5, dark: 0x141E25)
+    static let panel = Color(light: 0xFFFEFC, dark: 0x202E36)
+    static let raised = Color(light: 0xF0F2EE, dark: 0x2B3A42)
+    static let subtle = Color(light: 0xDCE2DE, dark: 0x3A4C56, highLight: 0x738581, highDark: 0xA1B9BC)
+    static let wire = Color(light: 0x354B50, dark: 0xA2B5BD)
+    static let ink = Color(light: 0x163337, dark: 0xF3F5F1, highLight: 0x051A20, highDark: 0xFFFFFF)
+    static let secondaryInk = Color(light: 0x526563, dark: 0xB1C4C6, highLight: 0x263D40, highDark: 0xE3EDEB)
+    static let resting = Color(light: 0x758784, dark: 0xABBDC6)
+    static let stopRed = Color(light: 0xB03138, dark: 0xFF9A91)
+    static let recordRed = Color(light: 0xC7383F, dark: 0xCC3D41)
+    static let leaf = Color(light: 0x006958, dark: 0x83DDC7, highLight: 0x004139, highDark: 0xBCFFEE)
+    static let pine = Color(light: 0x095D52, dark: 0x93E0CC)
+    static let onPine = Color(light: 0xFFFFFF, dark: 0x0D302F)
+    static let caution = Color(light: 0x884B0F, dark: 0xFFCA81)
+    static let searchMark = Color(light: 0xFFDF88, dark: 0x725326, highLight: 0xFFD457, highDark: 0x694710)
 
-    private static let people: [Color] = [
-        Color(light: 0x3158D5, dark: 0x8FAAFF), Color(light: 0x067960, dark: 0x4FCBA6),
-        Color(light: 0xA55218, dark: 0xF0A35E), Color(light: 0x884BBF, dark: 0xC79BF5),
-        Color(light: 0xA83767, dark: 0xF388B0), Color(light: 0x15748A, dark: 0x62C4DC),
-        Color(light: 0x62612B, dark: 0xC9C66A)
+    // Keep the same hues on the scarves and in the timeline, but use darker
+    // inks for small type and lighter dyes for the illustration. Each of the
+    // 16 selectable speakers has its own pair.
+    private static let people: [(ink: Color, dye: Color)] = [
+        (Color(light: 0x2E5BB5, dark: 0xA7C4FF), Color(hex: 0x4D83D3)),
+        (Color(light: 0x007562, dark: 0x72DDC1), Color(hex: 0x32A086)),
+        (Color(light: 0xAB4B25, dark: 0xFFAD85), Color(hex: 0xEB7944)),
+        (Color(light: 0x7F47A8, dark: 0xD2ACFF), Color(hex: 0xA37AC5)),
+        (Color(light: 0xAA365E, dark: 0xFF9DC1), Color(hex: 0xD75788)),
+        (Color(light: 0x076C86, dark: 0x76D8F3), Color(hex: 0x3C94AF)),
+        (Color(light: 0x796012, dark: 0xEBCB6F), Color(hex: 0xDDA837)),
+        (Color(light: 0x4E5195, dark: 0xB6B9FF), Color(hex: 0x7378BD)),
+        (Color(light: 0x486B2B, dark: 0xBDDE87), Color(hex: 0x82AC58)),
+        (Color(light: 0xA13B42, dark: 0xFFA3A3), Color(hex: 0xDF5554)),
+        (Color(light: 0x365E6B, dark: 0x9FC3D1), Color(hex: 0x577D8B)),
+        (Color(light: 0x935322, dark: 0xFFBE94), Color(hex: 0xBD7444)),
+        (Color(light: 0x7F4184, dark: 0xF3ADEF), Color(hex: 0xC470C2)),
+        (Color(light: 0x6556A4, dark: 0xCCBBFF), Color(hex: 0x9686DF)),
+        (Color(light: 0x27685C, dark: 0x8FD9C5), Color(hex: 0x287A68)),
+        (Color(light: 0x6F4B3A, dark: 0xEAC3A9), Color(hex: 0xA57F69))
     ]
 
-    static func speaker(_ uid: String) -> Color {
+    static func speaker(_ uid: String, scarf: Bool = false) -> Color {
         guard let n = Int(uid.dropFirst()), n > 0 else { return .resting }
-        return people[(n - 1) % people.count]
+        let person = people[(n - 1) % people.count]
+        return scarf ? person.dye : person.ink
     }
 }
 
@@ -46,44 +69,96 @@ private extension NSColor {
     }
 }
 
+extension Font {
+    static func display(_ size: CGFloat, weight: Weight = .bold) -> Font {
+        .system(size: size, weight: weight, design: .rounded)
+    }
+}
+
+/// Keep the shadow, pressed state and accessible shape together for each action.
 struct Action: ButtonStyle {
     var recording = false
     var compact = false
     var large = false
-    @Environment(\.isEnabled) var enabled
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var still
+    @ViewState private var hovered = false
+
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.system(size: compact ? 13 : large ? 17 : 15, weight: .semibold))
-            .padding(.horizontal, compact ? 16 : large ? 34 : 22).frame(height: compact ? 34 : large ? 54 : 46)
-            .foregroundStyle(recording ? Color.white : Color.canvas)
-            .background(recording ? Color.recordRed : Color.ink, in: Capsule(style: .circular))
-            .opacity(!enabled ? 0.35 : configuration.isPressed ? 0.78 : 1)
-            .contentShape(Capsule(style: .circular))
+        let fill: Color = recording ? .recordRed : .pine
+        let shape = Capsule(style: .circular)
+        let pressed = configuration.isPressed
+        configuration.label
+            .font(.system(size: compact ? 13 : large ? 17 : 14, weight: .semibold))
+            .padding(.horizontal, compact ? 18 : large ? 30 : 21).frame(height: compact ? 34 : large ? 56 : 42)
+            .foregroundStyle(recording ? Color.white : Color.onPine)
+            .background {
+                shape.fill(fill)
+                    .overlay(shape.fill(LinearGradient(colors: [.white.opacity(hovered ? 0.13 : 0.06), .black.opacity(0.05)],
+                                                      startPoint: .top, endPoint: .bottom)))
+                    .overlay(shape.strokeBorder(.white.opacity(0.18), lineWidth: 1))
+                    .shadow(color: fill.opacity(pressed ? 0 : large ? 0.20 : 0.12),
+                            radius: large ? 10 : 5, y: large ? 5 : 2)
+            }
+            .contentShape(shape).opacity(!enabled ? 0.42 : pressed ? 0.82 : 1)
+            .scaleEffect(!still && pressed ? 0.97 : 1)
+            .onHover { hovered = $0 && enabled }
+            .animation(still ? nil : .easeOut(duration: 0.14), value: hovered)
+            .animation(still ? nil : .easeOut(duration: 0.12), value: pressed)
     }
 }
 
 struct Outline: ButtonStyle {
-    /// For a main destination, such as the kept meetings.
-    var strong = false
-    @Environment(\.isEnabled) var enabled
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @ViewState private var hovered = false
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.system(size: strong ? 14 : 13, weight: strong ? .semibold : .medium))
+        let shape = Capsule(style: .circular)
+        configuration.label.font(.system(size: 13, weight: .medium))
             .padding(.horizontal, 14).frame(height: 34).foregroundStyle(Color.ink)
-            .background(configuration.isPressed ? Color.subtle : Color.panel, in: Capsule(style: .circular))
-            .overlay(Capsule(style: .circular).strokeBorder(Color.subtle, lineWidth: 1))
-            .opacity(enabled ? 1 : 0.4).contentShape(Capsule(style: .circular))
+            .background(configuration.isPressed ? Color.subtle : Color.panel.opacity(opaque || hovered ? 1 : 0.76), in: shape)
+            .overlay(shape.strokeBorder(Color.subtle, lineWidth: 1))
+            .opacity(enabled ? 1 : 0.4).contentShape(shape).onHover { hovered = $0 && enabled }
     }
 }
 
-/// Quiet window-bar button. The label remains available to VoiceOver and as help.
 struct Tool: ButtonStyle {
-    @Environment(\.isEnabled) var enabled
+    @Environment(\.isEnabled) private var enabled
     @ViewState private var hovered = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.system(size: 13, weight: .medium))
-            .padding(.horizontal, 10).frame(minWidth: 32).frame(height: 30).foregroundStyle(Color.ink)
-            .background(configuration.isPressed ? Color.subtle : hovered && enabled ? Color.ink.opacity(0.07) : .clear,
-                        in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .padding(.horizontal, 10).frame(minWidth: 32).frame(height: 32).foregroundStyle(Color.ink)
+            .background(Color.ink.opacity(configuration.isPressed ? 0.14 : hovered && enabled ? 0.07 : 0),
+                        in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .opacity(enabled ? 1 : 0.38).contentShape(Rectangle()).onHover { hovered = $0 }
+    }
+}
+
+/// Gently lit surfaces with a solid alternative for Reduce Transparency.
+struct Surface: ViewModifier {
+    var radius: CGFloat = 20
+    var floating = false
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.colorScheme) private var scheme
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let shadow = Color(hex: 0x002A2B)
+        content.background {
+            shape.fill(Color.panel.opacity(opaque || !floating ? 1 : 0.88))
+                .overlay(shape.strokeBorder(contrast == .increased ? Color.secondaryInk :
+                    (scheme == .dark ? Color.white.opacity(0.12) : Color.ink.opacity(0.10)), lineWidth: 1))
+                .shadow(color: shadow.opacity(floating ? 0.09 : 0.03), radius: floating ? 14 : 6, y: floating ? 5 : 2)
+                .shadow(color: shadow.opacity(floating ? 0.04 : 0), radius: 2, y: 1)
+        }
+    }
+}
+
+struct Rule: View {
+    var vertical = false
+    var body: some View {
+        Rectangle().fill(Color.subtle).frame(width: vertical ? 1 : nil, height: vertical ? nil : 1)
+            .accessibilityHidden(true)
     }
 }
 
@@ -91,9 +166,9 @@ struct AlertLine: View {
     let text: String
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 7) {
-            Image(systemName: "exclamationmark.circle").accessibilityHidden(true)
+            Image(systemName: "exclamationmark.circle.fill").accessibilityHidden(true)
             Text(text).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-        }.font(.system(size: 13, weight: .medium)).foregroundStyle(Color.stopRed)
+        }.font(.system(size: 13, weight: .medium)).lineSpacing(2).foregroundStyle(Color.stopRed)
     }
 }
 
@@ -102,8 +177,8 @@ struct Tag: View {
     var color: Color = .secondaryInk
     var body: some View {
         Text(text).font(.system(size: 11, weight: .medium)).fixedSize().foregroundStyle(color)
-            .padding(.horizontal, 6).padding(.vertical, 1.5)
-            .overlay(Capsule(style: .circular).strokeBorder(color.opacity(0.45), lineWidth: 1))
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .background(color.opacity(0.10), in: Capsule())
     }
 }
 

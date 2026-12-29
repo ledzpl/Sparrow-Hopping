@@ -29,28 +29,45 @@ enum Promise: CaseIterable {
     }
 }
 
-/// Stays in the title bar through the whole meeting. Click for the full story.
+/// The privacy disclosure is part of preparation and stays available during the meeting.
 struct LocalOnly: View {
+    var expanded = false
+    var iconOnly = false
     @ViewState private var open = false
+    @ViewState private var hovered = false
 
     var body: some View {
         Button { open = true } label: {
-            Label(L("오프라인 · 암호화", "Offline · Encrypted"), systemImage: "lock.fill")
-                .font(.system(size: 12, weight: .medium)).foregroundStyle(Color.leaf).fixedSize()
-                .padding(.horizontal, 9).frame(height: 24)
-                .background(Color.leaf.opacity(0.1), in: Capsule(style: .circular)).contentShape(Capsule())
-        }.buttonStyle(.plain).help(L("데이터를 어떻게 다루는지 보기", "See how your data is handled"))
-            .popover(isPresented: $open, arrowEdge: .bottom) { PrivacyDetail() }
+            HStack(spacing: 6) {
+                Image(systemName: expanded ? "lock.shield.fill" : "lock.fill")
+                    .font(.system(size: expanded ? 14 : 11, weight: .semibold)).accessibilityHidden(true)
+                if expanded {
+                    Text(L("이 Mac에서 한국어 음성을 오프라인으로 처리하고 기록을 암호화합니다.",
+                           "Korean speech stays offline on this Mac. Saved meetings are encrypted."))
+                    Image(systemName: "info.circle").accessibilityHidden(true)
+                } else if !iconOnly {
+                    Text(L("오프라인 · 암호화", "Offline · Encrypted"))
+                }
+            }
+            .font(.system(size: expanded ? 13 : 12, weight: expanded ? .regular : .medium)).fixedSize()
+            .foregroundStyle(expanded && !hovered ? Color.secondaryInk : Color.ink)
+            .padding(.horizontal, 10).frame(height: expanded ? 32 : 26)
+            .background(Color.ink.opacity(hovered ? 0.12 : expanded ? 0 : 0.07), in: Capsule())
+            .contentShape(Capsule())
+        }.buttonStyle(.plain).onHover { hovered = $0 }
+            .accessibilityLabel(L("오프라인 처리와 암호화 저장 안내", "About offline processing and encrypted storage"))
+            .help(L("데이터를 어떻게 다루는지 보기", "See how your data is handled"))
+            .popover(isPresented: $open) { PrivacyDetail() }
     }
 }
 
 struct PrivacyDetail: View {
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 15) {
             ForEach(Promise.allCases, id: \.self) { PromiseRow(promise: $0) }
-            Rectangle().fill(Color.subtle).frame(height: 1)
-            Text(L("Wi-Fi를 끄고 회의를 시작해 직접 확인해 보세요. 내보낸 파일과 복사한 전문은 암호화되지 않습니다.",
-                   "Turn off Wi-Fi and start a meeting to see for yourself. Exported files and copied text are not encrypted."))
+            Rule()
+            Text(L("복사한 전문과 내보낸 파일은 암호화되지 않습니다. 공유할 때 주의하세요.",
+                   "Exported files and copied text are unencrypted. Take care when sharing them."))
                 .font(.system(size: 12)).lineSpacing(3).foregroundStyle(Color.secondaryInk).fixedSize(horizontal: false, vertical: true)
         }.padding(22).frame(width: 330).foregroundStyle(Color.ink)
     }
@@ -61,22 +78,11 @@ struct PromiseRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 11) {
             Image(systemName: promise.symbol).font(.system(size: 15, weight: .medium)).foregroundStyle(Color.leaf)
-                .frame(width: 22, height: 17).accessibilityHidden(true)
+                .frame(width: 32, height: 32).background(Color.leaf.opacity(0.09), in: Circle()).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(promise.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.ink)
-                Text(promise.detail).font(.system(size: 12)).foregroundStyle(Color.secondaryInk)
+                Text(promise.detail).font(.system(size: 12)).lineSpacing(2).foregroundStyle(Color.secondaryInk)
             }.fixedSize(horizontal: false, vertical: true)
         }.accessibilityElement(children: .combine)
-    }
-}
-
-/// What people should know before they press record.
-struct LocalPromise: View {
-    var body: some View {
-        HStack(alignment: .top, spacing: 24) {
-            ForEach(Promise.allCases, id: \.self) { promise in
-                PromiseRow(promise: promise).frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
     }
 }

@@ -3,37 +3,59 @@ import SwiftUI
 /// Every meeting kept on this Mac, newest first.
 struct LibraryView: View {
     @ObservedObject var session: Session
+    @Binding var query: String
+    @Binding var position: UUID?
+    @Environment(\.windowLayout) private var layout
     @ViewState private var deleting: Library.Entry?
-    @ViewState private var query = ""
+    @FocusState private var focused: Bool
 
     var body: some View {
+        let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        let found = session.entries.filter { $0.contains(words) }
         VStack(spacing: 0) {
-            HStack(spacing: 4) {
-                Text(L("회의록", "Meetings")).font(.system(size: 19, weight: .bold)).accessibilityAddTraits(.isHeader)
-                LocalOnly().padding(.leading, 10)
-                Spacer()
-                Button(L("완료", "Done")) { session.closeLibrary() }.buttonStyle(Tool()).keyboardShortcut(.cancelAction)
-            }.padding(.leading, 84).padding(.trailing, 14).frame(height: 52)
-            if !session.error.isEmpty { AlertLine(text: session.error).padding(.bottom, 12) }
+            WindowBar(title: AppName.display) {
+                Button(L("완료", "Done")) { session.closeLibrary() }
+                    .buttonStyle(Action(compact: true)).keyboardShortcut(.cancelAction)
+            }
+            if !session.error.isEmpty { AlertLine(text: session.error).padding(.vertical, 12) }
             if session.entries.isEmpty {
                 empty
             } else {
-                VStack(spacing: 0) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass").foregroundStyle(Color.secondaryInk).accessibilityHidden(true)
-                        TextField(L("날짜, 이름, 발언 검색", "Search dates, names and words"), text: $query).textFieldStyle(.plain)
-                        if !query.isEmpty {
-                            Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Color.secondaryInk) }
-                                .buttonStyle(.plain).accessibilityLabel(L("검색어 지우기", "Clear search"))
+                HStack(alignment: .center, spacing: 12) {
+                    Text(L("회의록", "Meetings")).font(.display(30)).accessibilityAddTraits(.isHeader)
+                    Text("\(found.count)").font(.display(17, weight: .semibold)).monospacedDigit()
+                        .foregroundStyle(Color.secondaryInk)
+                    Spacer()
+                    FindField(placeholder: L("날짜, 이름, 발언 검색", "Search dates, names and words"),
+                              text: $query, focused: $focused)
+                        .frame(maxWidth: 352)
+                        .onReceive(NotificationCenter.default.publisher(for: AppMenu.find)) { _ in focused = true }
+                }
+                .frame(maxWidth: 818).padding(.horizontal, layout.narrow ? 24 : 48).padding(.vertical, 22)
+                if found.isEmpty {
+                    noResults
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(found) { entry in
+                                RecordRow(entry: entry, words: words, last: found.last?.id == entry.id, open: { session.open(entry) },
+                                          delete: { deleting = entry }).id(entry.id)
+                            }
                         }
-                    }.font(.system(size: 14)).padding(.horizontal, 13).frame(height: 38)
-                        .background(Color.raised, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                        .frame(maxWidth: 732).padding(.horizontal, 46).padding(.top, 20).padding(.bottom, 6)
-                    list
-                }.modifier(Sheet())
+                        .scrollTargetLayout()
+                        .padding(6).modifier(Surface(radius: 23))
+                        .frame(maxWidth: 864).padding(.horizontal, layout.narrow ? 14 : 30).padding(.bottom, 32)
+                        .frame(maxWidth: .infinity)
+                    }
+                    .scrollPosition(id: $position)
+                }
             }
         }
-        .foregroundStyle(Color.ink).background(Sky())
+        .onChange(of: query) { _, _ in position = found.first?.id }
+        .foregroundStyle(Color.ink).background(alignment: .top) {
+            Sky(compact: !session.entries.isEmpty, centered: !session.entries.isEmpty).frame(height: session.entries.isEmpty ? 440 : 206)
+        }
+        .background(Color.canvas)
         .alert(L("이 회의록을 삭제할까요?", "Delete this meeting?"), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                presenting: deleting) { entry in
             Button(L("취소", "Cancel"), role: .cancel) {}
@@ -43,96 +65,157 @@ struct LibraryView: View {
         }
     }
 
-    private var found: [Library.Entry] {
-        let words = query.split(separator: " ").map(String.init)
-        guard !words.isEmpty else { return session.entries }
-        return session.entries.filter { entry in
-            guard let record = entry.record else { return false }
-            let all = record.title + "\n" + record.meeting.plainText
-            return words.allSatisfy { all.localizedStandardContains($0) }
-        }
+    private var noResults: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "magnifyingglass").font(.system(size: 34, weight: .light)).foregroundStyle(Color.secondaryInk)
+            Text(L("검색 결과가 없습니다", "No results")).font(.display(21, weight: .semibold))
+            Button(L("모든 회의록 보기", "Show All Meetings")) { query = "" }.buttonStyle(Outline())
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    @ViewBuilder private var list: some View {
-        let found = found
-        if found.isEmpty {
-            Text(L("검색 결과가 없습니다", "No results")).font(.system(size: 15)).foregroundStyle(Color.secondaryInk)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(found) { entry in
-                        RecordRow(entry: entry, open: { session.open(entry) }, delete: { deleting = entry })
-                    }
-                }.frame(maxWidth: 760).padding(.horizontal, 32).padding(.bottom, 24).frame(maxWidth: .infinity)
-            }
-        }
-    }
-
-    var empty: some View {
+    private var empty: some View {
         VStack(spacing: 10) {
-            WaitingWire(names: []).frame(maxWidth: .infinity).frame(minHeight: 178, maxHeight: 290)
+            WaitingWire(names: []).frame(height: 258)
             if session.listing {
-                ProgressView().controlSize(.small)
+                ProgressView().controlSize(.small).accessibilityLabel(L("회의록 불러오는 중", "Loading meetings"))
             } else if session.error.isEmpty {
-                Text(L("아직 회의록이 없습니다", "No meetings yet")).font(.system(size: 26, weight: .bold))
-                Text(L("회의를 마치면 전문과 녹음을 암호화해 여기에 보관합니다.", "When a meeting ends, its transcript and recording are encrypted and kept here."))
+                Text(L("아직 회의록이 없습니다", "No meetings yet")).font(.display(30))
+                Text(L("회의를 마치면 전문과 녹음을 암호화해 여기에 보관합니다.", "After a meeting, its encrypted transcript and recording appear here."))
                     .font(.system(size: 15)).foregroundStyle(Color.secondaryInk)
+                Button(L("회의 준비하기", "Set Up a Meeting")) { session.closeLibrary() }
+                    .buttonStyle(Action()).padding(.top, 18)
             } else {
                 Button(L("다시 시도", "Try Again")) { session.showLibrary() }.buttonStyle(Outline())
             }
             Spacer()
-        }.background(alignment: .top) { SkyScene().padding(.top, -52) }
+        }
     }
 }
 
-struct RecordRow: View {
+extension Library.Entry {
+    func contains(_ words: [String]) -> Bool {
+        guard !words.isEmpty else { return true }
+        guard let record else { return false }
+        let title = record.title
+        let meeting = record.meeting
+        let names = meeting.participants.map(meeting.name)
+        return words.allSatisfy { word in
+            title.localizedStandardContains(word) || names.contains { $0.localizedStandardContains(word) }
+                || meeting.rows.contains { row in
+                    row.text.localizedStandardContains(word)
+                        || (word.first?.isNumber == true && timestamp(row.start).contains(word))
+                        || (row.speaker == "unknown" && meeting.name(row.speaker).localizedStandardContains(word))
+                }
+        }
+    }
+}
+
+extension Meeting {
+    /// Keep a hit visible even if it is near the end of a very long remark.
+    func excerpt(for words: [String]) -> String {
+        let first = rows.first?.text ?? ""
+        guard !words.isEmpty else { return first }
+        let times = words.filter { $0.first?.isNumber == true }
+        for row in rows {
+            for word in words {
+                guard let match = row.text.localizedStandardRange(of: word) else { continue }
+                guard let start = row.text.index(match.lowerBound, offsetBy: -10, limitedBy: row.text.startIndex),
+                      start > row.text.startIndex else { return row.text }
+                return "…" + row.text[start...]
+            }
+            if !times.isEmpty {
+                let stamp = timestamp(row.start)
+                if times.contains(where: stamp.contains) { return stamp + "  " + row.text }
+            }
+        }
+        return first
+    }
+}
+
+private struct RecordRow: View {
     let entry: Library.Entry
+    let words: [String]
+    let last: Bool
     let open: () -> Void
     let delete: () -> Void
     @ViewState private var hovered = false
+    @Environment(\.windowLayout) private var layout
+    @ViewState private var overDelete = false
 
     var body: some View {
-        HStack(spacing: 16) {
-            Button(action: open) {
-                VStack(alignment: .leading, spacing: 5) {
-                    if let record = entry.record {
-                        Text(record.title).font(.system(size: 16, weight: .semibold))
-                        Text(detail(record)).font(.system(size: 13)).foregroundStyle(Color.secondaryInk).lineLimit(1)
-                        if let first = record.meeting.rows.first {
-                            Text(first.text).font(.system(size: 13)).foregroundStyle(Color.ink).lineLimit(1)
-                            Ribbon(rows: record.meeting.rows, length: max(record.length, 1), height: 6) { _ in }
-                                .allowsHitTesting(false).padding(.top, 5)
-                        }
-                    } else {
-                        Text(L("열 수 없는 회의록", "Meeting can't be opened")).font(.system(size: 16, weight: .semibold))
+        HStack(spacing: 12) {
+            if let record = entry.record {
+                Button(action: open) {
+                    HStack(spacing: 22) {
+                        if !layout.narrow { miniature(record) }
+                        summary(record)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.secondaryInk)
+                    }
+                    .padding(.vertical, 18).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } else {
+                HStack(spacing: 22) {
+                    Image(systemName: "exclamationmark.lock").font(.system(size: 24)).foregroundStyle(Color.caution)
+                        .frame(width: layout.narrow ? 26 : 113).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(L("열 수 없는 회의록", "Meeting can’t be opened")).font(.system(size: 15, weight: .semibold))
                         Text(L("파일이 손상되었거나 이 Mac의 암호 키로 만든 것이 아닙니다.", "The file is damaged or was made with a different key."))
                             .font(.system(size: 13)).foregroundStyle(Color.secondaryInk)
-                    }
-                }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-            }.buttonStyle(.plain).disabled(entry.record == nil)
-            HStack(spacing: -9) {
-                ForEach((entry.record?.meeting.participants ?? []).prefix(4), id: \.self) { Sparrow(color: .speaker($0), size: 34) }
-            }.frame(width: 112, alignment: .trailing).accessibilityHidden(true)
-            // The place stays, so every ribbon has the same length.
-            Image(systemName: "waveform").foregroundStyle(Color.secondaryInk).opacity(entry.hasAudio ? 1 : 0)
-                .help(entry.hasAudio ? L("녹음 있음", "Has a recording") : "")
-                .accessibilityLabel(L("녹음 있음", "Has a recording")).accessibilityHidden(!entry.hasAudio)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }.padding(.vertical, 20)
+            }
+            Rule(vertical: true).frame(height: 22)
             Button(action: delete) {
-                Image(systemName: "trash").foregroundStyle(hovered ? Color.stopRed : Color.secondaryInk).frame(width: 30, height: 30)
-                    .contentShape(Rectangle())
-            }.buttonStyle(.plain).help(L("회의록 삭제", "Delete meeting"))
-                .accessibilityLabel(L("삭제", "Delete") + (entry.record.map { " " + $0.title } ?? ""))
+                Image(systemName: "trash").foregroundStyle(overDelete ? Color.stopRed : Color.secondaryInk)
+                    .frame(width: 30, height: 30).contentShape(Rectangle())
+                    .background(overDelete ? Color.stopRed.opacity(0.09) : .clear, in: Circle())
+            }
+            .buttonStyle(.plain).onHover { overDelete = $0 }
+            .help(L("회의록 삭제", "Delete meeting"))
+            .accessibilityLabel(L("삭제", "Delete") + (entry.record.map { " " + $0.title } ?? ""))
         }
-        .padding(.horizontal, 14).padding(.vertical, 13)
-        .background(Color.ink.opacity(hovered ? 0.045 : 0), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.subtle.opacity(0.7)).frame(height: 1).padding(.horizontal, 14) }
+        .padding(.leading, 18).padding(.trailing, 12)
+        .background(hovered && !overDelete ? Color.leaf.opacity(0.06) : .clear,
+                    in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(alignment: .bottom) { if !last { Rule().padding(.horizontal, 18) } }
         .onHover { hovered = $0 }
     }
 
-    private func detail(_ record: Record) -> String {
-        let people = record.meeting.participants.map { record.meeting.name($0) }
-        let names = people.isEmpty ? L("인식된 발언 없음", "No speech recognized") : people.joined(separator: ", ")
-        return timestamp(record.length) + "   " + names
+    private func miniature(_ record: Record) -> some View {
+        VStack(spacing: 9) {
+            let people = record.meeting.participants
+            if people.isEmpty {
+                Image(systemName: entry.hasAudio ? "waveform" : "text.alignleft").font(.system(size: 20)).foregroundStyle(Color.secondaryInk)
+            } else {
+                HStack(spacing: -7) {
+                    ForEach(people.prefix(3), id: \.self) { uid in
+                        Sparrow(color: .speaker(uid, scarf: true), size: 39, happy: hovered, facingLeft: uid == people.prefix(3).last && people.count > 1)
+                    }
+                }
+            }
+            SpeechStrip(rows: record.meeting.rows, length: record.length, height: 5)
+        }.frame(width: 113).accessibilityHidden(true)
+    }
+
+    private func summary(_ record: Record) -> some View {
+        let people = record.meeting.participants.map(record.meeting.name)
+        let preview = record.meeting.excerpt(for: words)
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 10) {
+                Text(highlighted(record.title, matchingAny: words)).font(.system(size: 16, weight: .semibold))
+                Label(timestamp(record.length), systemImage: entry.hasAudio ? "waveform" : "clock")
+                    .font(.display(12, weight: .medium)).monospacedDigit().foregroundStyle(Color.secondaryInk)
+                    .help(entry.hasAudio ? L("녹음 있음", "Has a recording") : L("전문만 저장됨", "Transcript only"))
+                    .accessibilityLabel((entry.hasAudio ? L("녹음 있음", "Recording available") : L("전문만 저장됨", "Transcript only")) + " " + timestamp(record.length))
+            }
+            Text(highlighted(people.isEmpty ? L("확인된 화자 없음", "No identified speakers") : people.joined(separator: "  ·  "), matchingAny: words))
+                .font(.system(size: 13, weight: .medium)).lineLimit(1).foregroundStyle(Color.secondaryInk)
+            if !preview.isEmpty {
+                Text(highlighted(preview, matchingAny: words))
+                    .font(.system(size: 14)).lineLimit(1)
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }

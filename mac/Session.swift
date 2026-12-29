@@ -72,6 +72,7 @@ final class Session: ObservableObject {
     private var decided = Set<String>()
     private var remembering = Set<String>()
     private let runtime: Runtime
+    private let readInputs: () -> (InputDevice?, [InputDevice])
     private var engine: Engine?
     private var mic: Microphone?
     private var sessionID = UUID()
@@ -89,8 +90,10 @@ final class Session: ObservableObject {
     var title: String? { started.map { Record.title($0) } }
     var installed: Bool { runtime.installed }
 
-    init(_ runtime: Runtime = Runtime(), book: VoiceBook = VoiceBook(), library: Library? = nil) {
+    init(_ runtime: Runtime = Runtime(), book: VoiceBook = VoiceBook(), library: Library? = nil,
+         readInputs: @escaping () -> (InputDevice?, [InputDevice]) = { (InputDevice.standard(), InputDevice.all()) }) {
         self.runtime = runtime
+        self.readInputs = readInputs
         self.book = book
         self.library = library
         kept = library?.count ?? 0
@@ -122,7 +125,7 @@ final class Session: ObservableObject {
     private var standardInput: InputDevice?
 
     func refreshInputs() {
-        let standard = InputDevice.standard(), all = InputDevice.all()
+        let (standard, all) = readInputs()
         guard standard != standardInput || all != inputs else { return }
         standardInput = standard
         inputs = all

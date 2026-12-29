@@ -2,18 +2,60 @@ import AppKit
 import CryptoKit
 import SwiftUI
 
+// A real backing scale renders native text and symbols sharply even without a
+// Retina display. Enlarging the destination bitmap alone scales a 1x raster.
+private final class SnapshotWindow: MeetingWindow {
+    static let scale = ProcessInfo.processInfo.environment["SPARROW_SNAPSHOT_SCALE"] == "2" ? 2 : 1
+    override var backingScaleFactor: CGFloat { CGFloat(Self.scale) }
+}
+
 @main enum Render {
-    @MainActor static func snapshot<T: View>(_ root: T, _ name: String, _ size: NSSize, dark: Bool = false) throws {
+    @MainActor static func snapshot<T: View>(_ root: T, _ name: String, _ size: NSSize,
+                                            dark: Bool = false, contrast: Bool = false, search: String? = nil) throws {
+        let name = Language.korean ? name : name + "-en"
+        let requested = CommandLine.arguments.dropFirst()
+        guard requested.isEmpty || requested.contains(name) else { return }
         let folder = URL(fileURLWithPath: ".build", isDirectory: true)
-        let view = NSHostingView(rootView: root.frame(width: size.width, height: size.height))
-        view.frame = NSRect(origin: .zero, size: size)
-        view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        view.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
-        let image = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+        let style: NSAppearance.Name = contrast ? (dark ? .accessibilityHighContrastDarkAqua : .accessibilityHighContrastAqua)
+                                               : (dark ? .darkAqua : .aqua)
+        let view: NSView
+        // Rendering in the real window picks up the system titlebar, insets,
+        // keyboard focus and the direction of shadows in the live application.
+        let window = (root as? MainView).map { SnapshotWindow(session: $0.session, size: size) }
+        if let window {
+            window.appearance = NSAppearance(named: style)
+            view = window.contentView!.superview!
+        } else {
+            view = NSHostingView(rootView: root.frame(width: size.width, height: size.height))
+            view.frame = NSRect(origin: .zero, size: size)
+            view.appearance = NSAppearance(named: style)
+        }
+        defer {
+            window?.makeFirstResponder(nil)
+            window?.contentView = nil
+            window?.close()
+        }
+        func settle() {
+            view.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.14))
+        }
+        settle()
+        if let search {
+            NotificationCenter.default.post(name: AppMenu.find, object: AppMenu.Find.show)
+            let limit = Date(timeIntervalSinceNow: 5)
+            repeat { settle() } while !(window?.firstResponder is NSTextView) && Date() < limit
+            guard let editor = window?.firstResponder as? NSTextView else { fatalError("Could not focus search in \(name)") }
+            editor.insertText(search, replacementRange: NSRange(location: NSNotFound, length: 0))
+            settle()
+            settle()
+        }
+        let scale = window == nil ? 1 : SnapshotWindow.scale
+        let image = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width) * scale, pixelsHigh: Int(size.height) * scale,
+                                     bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                     colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        image.size = size
         view.cacheDisplay(in: view.bounds, to: image)
         let data = image.representation(using: .png, properties: [:])!
-        let name = Language.korean ? name : name + "-en"
         try data.write(to: folder.appendingPathComponent("\(name).png"))
         print("Rendered: \(name) \(image.pixelsWide)x\(image.pixelsHigh)")
     }
@@ -30,11 +72,16 @@ import SwiftUI
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
         app.appearance = NSAppearance(named: .aqua)
-        let standard = NSSize(width: 1024, height: 730)
+        let standard = WindowLayout.initial
+        let split = WindowLayout.minimum
         let minimum = NSSize(width: 900, height: 650)
-        let session = Session(Runtime(home: URL(fileURLWithPath: "Sparrow Hopping.app/Contents/Resources")))
+        let runtime = Runtime(home: URL(fileURLWithPath: "Sparrow Hopping.app/Contents/Resources"))
+        let mic = InputDevice(device: 1, id: "built-in", name: L("MacBook Pro 마이크", "MacBook Pro Microphone"),
+                              bluetooth: false, volume: 0.8)
+        let session = Session(runtime, readInputs: { (mic, [mic]) })
         session.phase = .setup
         try snapshot(MainView(session: session), "setup", standard)
+        try snapshot(MainView(session: session), "setup-split", split)
         session.verified = true
         try snapshot(MainView(session: session), "checked", minimum)
         session.verified = false
@@ -43,26 +90,53 @@ import SwiftUI
         try snapshot(MainView(session: session), "setup-error", minimum)
         session.showExample()
         try snapshot(MainView(session: session), "example", standard)
-        try snapshot(Editor(session: session, choice: EditorChoice(uid: "s1")), "rename", NSSize(width: 430, height: 300))
-        try snapshot(Editor(session: session, choice: EditorChoice(uid: "s2", index: 1, speech: session.meeting.rows[1])), "edit", NSSize(width: 430, height: 386))
+        try snapshot(MainView(session: session), "search", standard, search: L("입구", "entrance"))
+        try snapshot(MainView(session: session), "search-split", split, dark: true, search: L("입구", "entrance"))
+        try snapshot(MainView(session: session), "search-contrast", standard, contrast: true, search: L("민서", "Minseo"))
+        // A dedicated, ephemeral preferences domain prevents changing the app's setting.
+        let suite = "Render-" + UUID().uuidString
+        let store = UserDefaults(suiteName: suite)!
+        store.set(ReadingSize.extraLarge.rawValue, forKey: ReadingSize.key)
+        try snapshot(MainView(session: session).defaultAppStorage(store), "large-text", standard)
+        try snapshot(MainView(session: session).defaultAppStorage(store), "large-split", split)
+        store.removePersistentDomain(forName: suite)
+        try snapshot(Editor(session: session, choice: EditorChoice(uid: "s1")), "rename", NSSize(width: 460, height: 300))
+        try snapshot(Editor(session: session, choice: EditorChoice(uid: "s2", index: 1, speech: session.meeting.rows[1])), "edit", NSSize(width: 460, height: 386))
         session.phase = .live
-        session.micName = "MacBook Pro 마이크"
+        session.micName = mic.name
         session.clock.meter = (1...34).map { abs(sin(Double($0) * 0.75)) * 0.6 }
         session.meeting.rows[6].pending = true
         try snapshot(MainView(session: session), "live", standard)
         try snapshot(MainView(session: session), "live-dark", standard, dark: true)
+        try snapshot(MainView(session: session), "live-split", split)
         session.trial = true
         session.meeting.rows = Array(session.meeting.rows.prefix(2))
         session.elapsed = 13000
         session.through = 12000
         try snapshot(MainView(session: session), "trial", minimum)
+        try snapshot(MainView(session: session), "trial-split", split)
+        session.reset()
+        session.phase = .idle
+        session.phase = .loading
+        session.status = L("음성 엔진을 시작하고 있습니다.", "Starting the speech engine.")
+        try snapshot(MainView(session: session), "preparing", split)
+        session.phase = .live
+        try snapshot(MainView(session: session), "listening", split)
+        session.meeting.rows = [Speech(start: 1050, end: 2800, speaker: "unknown", text: L("잘 들리시나요?", "Can you hear me?"))]
+        try snapshot(MainView(session: session), "unidentified", split)
+        session.meeting = Meeting()
+        session.phase = .finished
+        try snapshot(MainView(session: session), "silent", split)
         session.reset()
         session.phase = .idle
         try snapshot(MainView(session: session), "idle", standard)
+        try snapshot(MainView(session: session), "idle-split", split)
+        try snapshot(MainView(session: session), "idle-wide", NSSize(width: 1440, height: 900))
         try snapshot(MainView(session: session), "idle-dark", minimum, dark: true)
         session.error = L("입력 장치가 변경되어 녹음을 멈췄습니다.", "Recording stopped because the input device changed.")
         session.permissionMissing = true
         try snapshot(MainView(session: session), "idle-error", minimum)
+        try snapshot(MainView(session: session), "error-split", split)
         session.error = ""
         session.permissionMissing = false
         try snapshot(AppMark(size: 256), "mark", NSSize(width: 300, height: 300))
@@ -72,21 +146,29 @@ import SwiftUI
             Sparrow(color: .speaker("s5"), size: 200, happy: true, facingLeft: true)
         }.padding(24).background(Color.raised), "poses", NSSize(width: 720, height: 260))
         var book = VoiceBook()
-        for (i, name) in ["s1", "s2", "s3"].map { Meeting.sample.name($0) }.enumerated() {
+        for (i, name) in ["s1", "s2", "s3"].map({ Meeting.sample.name($0) }).enumerated() {
             book.remember(name, key: name, voice: Voice(vector: (0..<3).map { $0 == i ? 1 : 0 }, ms: 9000))
         }
-        let known = Session(Runtime(home: URL(fileURLWithPath: "Sparrow Hopping.app/Contents/Resources")), book: book)
+        let known = Session(runtime, book: book, readInputs: { (mic, [mic]) })
         known.phase = .setup
         try snapshot(MainView(session: known), "setup-voices", minimum)
-        try snapshot(VoiceList(session: known), "voices", NSSize(width: 430, height: 460))
+        try snapshot(VoiceList(session: known), "voices", NSSize(width: 460, height: 460))
         known.phase = .idle
         try snapshot(MainView(session: known), "idle-voices", standard)
+        for (i, name) in [L("강나래", "Avery"), L("서지훈", "David")].enumerated() {
+            book.remember(name, key: name, voice: Voice(vector: [0.2, Float(i), 0.5], ms: 9000))
+        }
+        let five = Session(runtime, book: book, readInputs: { (mic, [mic]) })
+        five.phase = .idle
+        try snapshot(MainView(session: five), "known-split", split)
+        try snapshot(MainView(session: five), "known-tall", NSSize(width: 600, height: 900))
         known.phase = .live
+        known.elapsed = 22000
         known.receive(Report(event: "transcript", rows: Array(Meeting.sample.rows.prefix(4)), through: 22000, voices: [
             "s1": Voice(vector: [1, 0, 0], ms: 9000), "s2": Voice(vector: [0, 1, 0], ms: 5000)]))
         try snapshot(MainView(session: known), "recognized", standard)
         // Many people, long names, a long meeting and repeated turns.
-        let crowd = Session(Runtime(home: URL(fileURLWithPath: "Sparrow Hopping.app/Contents/Resources")))
+        let crowd = Session(runtime, readInputs: { (mic, [mic]) })
         crowd.phase = .finished
         crowd.elapsed = 3_600_000
         crowd.through = crowd.elapsed
@@ -96,7 +178,9 @@ import SwiftUI
         }
         crowd.rename("s1", to: "브랜드마케팅팀 김수한무거북이와두루미")
         try snapshot(MainView(session: crowd), "crowd", minimum)
-        try snapshot(Editor(session: known, choice: EditorChoice(uid: "s3")), "remember", NSSize(width: 430, height: 400))
+        try snapshot(MainView(session: crowd), "crowd-split", split)
+        try snapshot(MainView(session: crowd), "crowd-search", split, search: "00:59:42")
+        try snapshot(Editor(session: known, choice: EditorChoice(uid: "s3")), "remember", NSSize(width: 460, height: 400))
         session.showExample()
         session.phase = .finishing
         session.progress = 0.42
@@ -125,28 +209,55 @@ import SwiftUI
         defer { try? FileManager.default.removeItem(at: folder) }
         let key = SymmetricKey(size: .bits256)
         let library = Library(folder: folder) { _ in key }
-        let archive = Session(Runtime(home: URL(fileURLWithPath: "Sparrow Hopping.app/Contents/Resources")), library: library)
+        let archive = Session(runtime, library: library, readInputs: { (mic, [mic]) })
         func settle() { while archive.listing || archive.keeping == .saving { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) } }
         archive.phase = .idle
         archive.showLibrary()
         settle()
         try snapshot(MainView(session: archive), "library-empty", minimum)
         let day = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 30, hour: 14, minute: 12))!
+        // Short, independent examples make previews and filter results unambiguous.
+        let meetings: [Meeting] = [
+            .sample,
+            Meeting(rows: [
+                Speech(start: 500, end: 7100, speaker: "s2", text: L("토요일 아침에 숲길 입구에서 만나서 같이 올라가요.", "Let’s meet at the trail entrance on Saturday morning.")),
+                Speech(start: 7900, end: 11100, speaker: "s4", text: L("아홉 시쯤이면 좋겠어요.", "Around nine would be good.")),
+                Speech(start: 12400, end: 18000, speaker: "s2", text: L("좋아요. 제가 따뜻한 차를 가져갈게요.", "Great. I’ll bring some hot tea."))
+            ], names: ["s2": L("이준호", "Junho"), "s4": L("강나래", "Narae")]),
+            Meeting(rows: [
+                Speech(start: 900, end: 5200, speaker: "s1", text: L("이번 낭독회에서는 어떤 시를 읽을까요?", "Which poem should we read at our next gathering?")),
+                Speech(start: 6300, end: 11600, speaker: "s3", text: L("겨울 이야기를 담은 시를 찾아봤어요.", "I found a few poems about winter.")),
+                Speech(start: 11900, end: 14500, speaker: "s5", text: L("한 편만 읽어 주실래요?", "Could you read us one?")),
+                Speech(start: 15100, end: 19800, speaker: "s3", text: L("첫눈이라는 시를 읽어 볼게요.", "I’ll read one called First Snow."))
+            ], names: ["s1": L("김민서", "Minseo"), "s3": L("박지윤", "Jiyoon"), "s5": L("최하은", "Haeun")]),
+            Meeting(rows: [
+                Speech(start: 1800, end: 6300, speaker: "s4", text: L("두 번째 소식지에 실을 사진을 같이 골라 봐요.", "Let’s choose photos for our second newsletter.")),
+                Speech(start: 6500, end: 15200, speaker: "s1", text: L("지난번에 찍은 단체 사진을 맨 앞에 넣고 싶어요.", "I’d like to start with the group photo from our last meeting."))
+            ], names: ["s4": L("강나래", "Narae"), "s1": L("김민서", "Minseo")])
+        ]
         for (i, ago) in [0.0, 1.2, 6.9, 8.05].enumerated() {
-            var meeting = Meeting.sample
-            meeting.rows = Array(meeting.rows[(i % 3)...])
+            let meeting = meetings[i]
             let id = UUID()
-            try library.save(Record(id: id, started: day.addingTimeInterval(-ago * 86400), length: 34_000 + i * 1_000, meeting: meeting))
-            if i != 2 { try library.saveAudio(kept.m4a(), id) }
+            try library.save(Record(id: id, started: day.addingTimeInterval(-ago * 86400), length: meeting.rows.last!.end + 800, meeting: meeting))
+            // Only the presence of an audio attachment affects these pictures.
+            // Actual AAC encoding and playback are covered by NativeTests and SessionTests.
+            if i != 2 { try library.saveAudio(Data("audio fixture".utf8), id) }
         }
-        try Data("damaged".utf8).write(to: folder.appendingPathComponent("\(UUID().uuidString).meeting"))
         archive.showLibrary()
         settle()
         try snapshot(MainView(session: archive), "library", standard)
+        try snapshot(MainView(session: archive), "library-filtered", standard, search: L("입구", "entrance"))
+        try snapshot(MainView(session: archive), "library-not-found", split, search: L("박물관", "museum"))
         try snapshot(MainView(session: archive), "library-dark", minimum, dark: true)
+        try snapshot(MainView(session: archive), "library-split", split)
+        try Data("damaged".utf8).write(to: folder.appendingPathComponent("\(UUID().uuidString).meeting"))
+        archive.showLibrary()
+        settle()
+        try snapshot(MainView(session: archive), "library-damaged", standard)
         archive.open(archive.entries[0])
         try snapshot(MainView(session: archive), "opened", standard)
         try snapshot(MainView(session: archive), "opened-small", minimum)
+        try snapshot(MainView(session: archive), "opened-split", split)
         try snapshot(PrivacyDetail(), "privacy", NSSize(width: 330, height: 290))
         for dark in [false, true] {
             try snapshot(VStack(alignment: .leading, spacing: 4) {
@@ -158,6 +269,6 @@ import SwiftUI
                 }
             }.padding(12).background(Color.canvas), dark ? "signs-dark" : "signs", NSSize(width: 620, height: 260), dark: dark)
         }
-        try snapshot(Editor(session: archive, choice: EditorChoice(uid: "s1")), "opened-rename", NSSize(width: 430, height: 300))
+        try snapshot(Editor(session: archive, choice: EditorChoice(uid: "s1")), "opened-rename", NSSize(width: 460, height: 300))
     }
 }
