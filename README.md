@@ -40,7 +40,7 @@ If there is no **Open Anyway** button on a work Mac, your organization may not a
 - **Spoken languages:** Korean, English, Japanese, Chinese, French, German, Italian, Spanish, Portuguese, Greek, Dutch, Polish, Vietnamese and Arabic. The first choice is the language of your Mac, whatever language the app appears in. Choose it yourself when you know it, because **Detect** can misread short remarks.
 - **Meetings in two languages:** choose the language used most. Sentences in another supported language are written in that language, and parts the model leaves out are analyzed once more. Foreign words inside a sentence, short remarks and quick changes of language are more likely to be wrong. Nothing is translated.
 - **Accuracy:** names, technical terms, distant voices and people talking over each other may be transcribed incorrectly. Words appear a few seconds late and may change until the final analysis is done, so check the final transcript. A bubble with three dots marks text still being analyzed, and two overlapping bubbles mark people talking at once.
-- **Better sound:** distance matters most, so keep the microphone close to the people speaking. Prefer a built-in or USB microphone, because Bluetooth ones have lower quality and favor one person. The app warns you when the input volume is 0, the sound distorts, or no sound comes in. macOS noise removal such as Voice Isolation is not used, because it is made for calls with one speaker and can remove distant voices.
+- **Better sound:** distance matters most, so keep the microphone close to the people speaking. Prefer a built-in or USB microphone, because Bluetooth ones have lower quality and favor one person. The app warns you when the input volume is 0, the sound distorts, no sound comes in, or speech hardly rises above the background noise. Saved and exported recordings of quiet meetings are made louder for listening; recognition uses the original sound. macOS noise removal such as Voice Isolation is not used, because it is made for calls with one speaker and can remove distant voices.
 - **Voice memory:** off until you turn it on in **Settings** with the participants' consent. Then, when you name someone who has spoken for about 3 seconds or more, the app saves their name and voice traits (256 numbers) so it can name them in later meetings. The bar at the bottom tells you whether the voice was saved. If a match is not certain, click the sparrow to see a suggested name. Automatic names can be wrong. If you already used it in version 0.9, your choice is kept.
 - **What is kept:** every meeting. Files are in `~/Library/Containers/watson.sparrow.hopping/Data/Library/Application Support/Sparrow Hopping/Meetings`, encrypted with AES-256. The key is in your login keychain. **Without the key nothing can be opened**, so make a password-protected copy with **Settings → Key Backup** and keep it somewhere else. **Export All** under **Meetings** saves everything as readable files. The file count, sizes and dates stay visible.
 - **Coming from 0.9:** the first start copies your meetings and voices to the new place. The originals in `~/Library/Application Support/Sparrow Hopping` stay unchanged, so 0.9 still works, but new meetings do not appear there. Delete that folder yourself once everything is in place.
@@ -113,13 +113,14 @@ UTF-8 텍스트에 시간, 화자 이름과 발언만 들어갑니다. 화면에
 - [pyannote Community-1](https://huggingface.co/pyannote/speaker-diarization-community-1)의 원본 가중치와 PLDA를 사용합니다. PyTorch를 설치할 필요가 없도록 NumPy와 SciPy로 CPU 추론을 구현했습니다. PyanNet으로 발화 구간을, WeSpeaker로 목소리 특징을 구하고 pyannote의 VBx로 화자를 묶습니다. 쉼 전후의 목소리 비교, 구간 결합과 실시간 화자 추적은 이 앱의 구현이며 공식 파이프라인과 결과가 다를 수 있습니다.
 - **두 언어를 섞어 쓰는 회의**에서는 가장 많이 쓰는 언어를 고르세요. 다른 지원 언어로 말한 문장은 그 언어로 적습니다. 언어가 바뀌면 모델이 한쪽을 빠뜨리는 일이 있어, 말소리는 있는데 글자가 없는 1.2초 이상의 구간을 따로 다시 분석합니다. 한 문장에 섞인 외국어 단어, 짧은 말, 빠르게 오가는 대화는 틀리기 쉽습니다. 번역은 하지 않습니다.
 - 이름, 전문 용어, 짧은 맞장구, 먼 거리의 목소리, 다른 사람과 겹쳐 말한 내용은 잘못 기록될 수 있습니다. 한 채널에 섞인 여러 목소리를 모두 분리할 수는 없습니다. 화자가 모호한 발언은 **화자 미확인**으로 표시될 수 있습니다.
-- 최근의 발언과 화자는 바뀔 수 있습니다. 회의 종료 후 전체 녹음을 조용한 지점에서 나누어 다시 분석하며 진행률을 표시합니다. 최종 전문에서 이름과 문장을 확인하세요.
+- 회의 중에도 처음부터 지금까지의 목소리를 약 3초마다 함께 비교해 지난 발언의 화자까지 바로잡습니다. 최근의 발언과 화자는 바뀔 수 있습니다. 회의 종료 후 전체 녹음을 조용한 지점에서 나누어 다시 분석하며 진행률을 표시합니다. 최종 전문에서 이름과 문장을 확인하세요.
 
 ### 마이크 음질
 
 - 가장 큰 차이는 거리에서 납니다. 말하는 사람들과 가깝게 놓으세요.
 - 내장 또는 USB 마이크를 권합니다. 블루투스 마이크는 음질이 낮고 한 사람의 목소리에 맞춰져 있어, 선택하면 안내를 표시합니다.
-- 입력 음량이 0이거나, 소리가 찢어지거나, 들어오지 않으면 알려 줍니다.
+- 입력 음량이 0이거나, 소리가 찢어지거나, 들어오지 않거나, 말소리가 주변 소음에 묻히면 알려 줍니다.
+- 작게 녹음된 회의는 듣기 좋도록 보관본과 내보낸 M4A의 음량을 높입니다. 회의 전체에 같은 배율을 쓰며, 음성 인식에는 원래 소리를 씁니다.
 - macOS의 음성 분리 같은 소음 제거는 쓰지 않습니다. 통화하는 한 사람에게 맞춘 기능이라 멀리 있는 참석자의 목소리를 지울 수 있습니다.
 - 녹음 중에는 Mac이 저절로 잠들지 않습니다. 덮개를 닫으면 잠들 수 있습니다.
 
@@ -161,7 +162,7 @@ UTF-8 텍스트에 시간, 화자 이름과 발언만 들어갑니다. 화면에
 
 검사는 실제 마이크를 열지 않습니다. 실제 모델로 전사하는 검사는 macOS가 네트워크 접근을 모두 차단한 상태에서 실행합니다([offline.sh](scripts/offline.sh)). 이 Mac에 있는 경우 pyannote 예제 녹음과 한국어 시스템 음성 미리듣기, macOS의 여러 언어 음성을 사용합니다. 시험 파일은 앱과 ZIP에 포함하지 않습니다. 패키징 단계에서 새 경로에 ZIP을 풀고 서명과 모델, Swift와 Python 통신, 실시간 결과와 UTF-8 출력을 검사합니다.
 
-`test.sh --fast`는 모델이 필요 없는 검사만 하며 [CI](.github/workflows/test.yml)에서도 실행합니다. `test-sandbox.sh`는 완성된 앱과 같은 권한으로 네트워크 차단, 기존 파일 보호, 키체인, 실제 전사를 확인합니다. 지원할 가장 느린 Mac에서는 `tests/soak.py`로 긴 회의의 처리 시간과 메모리를 재 보세요. 배포할 때는 ZIP과 함께 만들어지는 `.sha256` 파일을 같이 전달합니다.
+`test.sh --fast`는 모델이 필요 없는 검사만 하며 [CI](.github/workflows/test.yml)에서도 실행합니다. `test-sandbox.sh`는 완성된 앱과 같은 권한으로 네트워크 차단, 기존 파일 보호, 키체인, 실제 전사를 확인합니다. 지원할 가장 느린 Mac에서는 `tests/soak.py`로 긴 회의의 처리 시간과 메모리를 재 보세요. 화자 구분을 바꿨다면 정답 라벨이 있는 실제 회의 녹음으로 `tests/speakers.py`를 실행해 전후를 비교하세요. 배포할 때는 ZIP과 함께 만들어지는 `.sha256` 파일을 같이 전달합니다.
 
 한국어 음성 미리듣기 세 개가 있는 Mac에서는 다음 명령으로 30초간 실제 입력 속도를 재현할 수 있습니다. 음량 차이, 약한 잔향과 잡음을 더한 한 채널 음성을 전송하고, 여섯 발언의 화자 순서와 시각 및 임시 파일 정리를 확인합니다. 실제 회의실에서의 정확도는 마이크와 음향 조건에 따라 달라집니다.
 

@@ -90,6 +90,7 @@ final class Recording {
     /// AAC in an M4A container, made in memory so no readable copy touches the disk.
     func m4a() throws -> Data {
         let total = samples
+        let gain = try loudness(total)
         let memory = Memory()
         var pcm = AudioStreamBasicDescription(
             mSampleRate: 16000, mFormatID: kAudioFormatLinearPCM,
@@ -127,6 +128,10 @@ final class Recording {
                 guard pread(file.fileDescriptor, raw.baseAddress!, n * 2, off_t(at * 2)) == n * 2 else {
                     throw CocoaError(.fileReadCorruptFile)
                 }
+                if gain > 1 {
+                    let samples = raw.bindMemory(to: Int16.self)
+                    for i in 0..<n { samples[i] = Self.louder(samples[i], gain) }
+                }
                 var list = AudioBufferList(mNumberBuffers: 1, mBuffers: AudioBuffer(
                     mNumberChannels: 1, mDataByteSize: UInt32(n * 2), mData: raw.baseAddress))
                 try check(ExtAudioFileWrite(output!, UInt32(n), &list))
@@ -140,6 +145,42 @@ final class Recording {
         try check(last)
         try check(AudioFileClose(container!))
         return withExtendedLifetime(memory) { memory.data }
+    }
+
+    /// Voices across a table arrive 40 dB below full scale, too quiet to listen
+    /// to. One factor for the whole meeting keeps near and far, loud and soft as
+    /// they were. Recognition gets the original, where this made no difference.
+    private func loudness(_ total: Int) throws -> Float {
+        var levels: [Float] = []
+        var at = 0
+        while at + 1600 <= total {
+            let n = min(160_000, (total - at) / 1600 * 1600)
+            guard let data = raw(at: at, count: n) else { throw CocoaError(.fileReadCorruptFile) }
+            data.withUnsafeBytes { bytes in
+                let samples = bytes.bindMemory(to: Int16.self)
+                for start in stride(from: 0, to: n, by: 1600) {
+                    var energy: Float = 0
+                    for i in start..<(start + 1600) { energy += Float(samples[i]) * Float(samples[i]) }
+                    levels.append((energy / 1600).squareRoot() / 32767)
+                }
+            }
+            at += n
+        }
+        return Self.gain(levels)
+    }
+
+    /// From the loudest 2 %, so a meeting with long pauses is not judged by them.
+    static func gain(_ levels: [Float]) -> Float {
+        guard !levels.isEmpty else { return 1 }
+        let speech = levels.sorted()[min(levels.count - 1, levels.count * 98 / 100)]
+        return speech < 0.0005 ? 1 : max(1, min(16, 0.126 / speech))
+    }
+
+    /// Peaks bend near full scale instead of being cut off.
+    static func louder(_ sample: Int16, _ gain: Float) -> Int16 {
+        let x = Float(sample) / 32767 * gain, size = abs(x)
+        guard size > 0.7 else { return Int16((x * 32767).rounded()) }
+        return Int16(((0.7 + 0.3 * tanh((size - 0.7) / 0.3)) * (x < 0 ? -1 : 1) * 32767).rounded())
     }
 
     private func check(_ status: OSStatus) throws {

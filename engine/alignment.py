@@ -38,6 +38,8 @@ class Window:
     turns: list[Turn]
     simultaneous: list[tuple[int, int]]
     embeddings: dict[str, Sequence[float]]
+    # The turns cover the meeting from its start, not just the time of the words.
+    whole: bool = False
 
 
 def simultaneous(turns: list[Turn]) -> list[tuple[int, int]]:
@@ -138,6 +140,9 @@ class SpeakerTracker:
         self.history: list[Turn] = []
         self.voices: dict[str, tuple[float, ...]] = {}
         self.heard: dict[str, int] = defaultdict(int)
+        # Everyone who ever had a number. A voice that was joined with another
+        # for a moment gets its own number back, and the name typed for it.
+        self.known: dict[str, tuple[float, ...]] = {}
         self.limit = limit
         self.count = 0
         self.last_end = 0
@@ -160,13 +165,13 @@ class SpeakerTracker:
             earlier[t.label] += max(0, min(self.last_end, t.end) - t.start)
             new_speech[t.label] += max(0, t.end - max(t.start, self.last_end))
         vectors = {key: unit(vector) for key, vector in window.embeddings.items()}
-        candidates = (set(self.voices) | {t.label for t in past}) - {UNKNOWN}
+        candidates = (set(self.voices) | set(self.known) | {t.label for t in past}) - {UNKNOWN}
         scores = {}
         for label in duration:
             for uid in candidates:
                 shared = common.get((label, uid), 0)
                 ratio = shared / max(1, earlier[label])
-                similarity = dot(vectors.get(label, ()), self.voices.get(uid, ()))
+                similarity = dot(vectors.get(label, ()), self.voices.get(uid) or self.known.get(uid, ()))
                 # Require some temporal or acoustic evidence. Never rely on
                 # SPEAKER_00 etc. being the same person in separate calls.
                 time_score = 0.0
@@ -204,7 +209,7 @@ class SpeakerTracker:
                 continue
             self.heard[uid] += duration[label] if final else new_speech[label]
             if final and vectors.get(label):
-                self.voices[uid] = vectors[label]
+                self.voices[uid] = self.known[uid] = vectors[label]
         mapped = [replace(t, label=mapping[t.label]) for t in turns]
         # Commit the recent part of the newly labelled timeline, with an
         # interior cut so the rolling left edge cannot change older history.
@@ -386,7 +391,11 @@ class Transcript:
 
     def update(self, window: Window, start: int, end: int, final: bool = False) -> list[dict]:
         cut = max(start, self.tracker.last_end - 5500)
-        turns = self.tracker.resolve(window, start, end, final)
-        fresh = align(window.words, turns, window.simultaneous)
-        self.words = fresh if final else splice(self.words, fresh, cut)
+        turns = self.tracker.resolve(window, start, end, final or window.whole)
+        if window.whole and not final:
+            # Later speech also shows better who said the earlier words.
+            self.words = align(splice(self.words, window.words, cut), turns, window.simultaneous)
+        else:
+            fresh = align(window.words, turns, window.simultaneous)
+            self.words = fresh if final else splice(self.words, fresh, cut)
         return rows(self.words, None if final else end - 5500)

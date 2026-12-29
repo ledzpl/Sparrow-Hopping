@@ -275,6 +275,9 @@ class InferenceTests(unittest.TestCase):
             self.assertEqual(len(model.diarize.cache), 21)
             self.assertEqual(len(fresh[2]), 2)
             self.assertTrue(all(12000 <= t.start < t.end <= 30000 for t in fresh[0]))
+            # Live text sees everything up to the end of its window, with the same result.
+            whole = model.diarize(pcm[12 * RATE:30 * RATE], 12 * RATE, True)
+            self.assertEqual((whole[0], whole[1]), (window.turns, window.simultaneous))
             model.diarize.limit = 1
             self.assertEqual(len(model.diarize(pcm)[2]), 1)
         self.assertEqual(len(window.embeddings), 2)

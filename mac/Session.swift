@@ -62,6 +62,9 @@ final class Session: ObservableObject {
         didSet { UserDefaults.standard.set(inputID, forKey: "input") }
     }
     @Published private(set) var sound = SoundCheck.Verdict.listening
+    /// Speech hardly rises above the background.
+    @Published private(set) var noisy = false
+    private var noiseChecked = 0
     private var awake: NSObjectProtocol?
     private let library: Library?
     private var audioKept = false
@@ -167,8 +170,17 @@ final class Session: ObservableObject {
         switch sound {
         case .clipped: return L("소리가 너무 커서 찢어집니다. 마이크를 멀리 두거나 입력 음량을 낮추세요.", "The sound is too loud and distorts. Move the mic away or lower the input volume.")
         case .silent: return L("소리가 들어오지 않습니다. 마이크와 입력 음량을 확인하세요.", "No sound is coming in. Check the microphone and input volume.")
-        case .listening: return nil
+        case .listening:
+            return noisy ? L("주변 소음에 비해 말소리가 작습니다. 마이크를 말하는 사람 가까이 옮기거나 소음을 줄여 주세요.", "Speech is hard to hear over the background noise. Move the mic closer to the speakers or reduce the noise.") : nil
         }
+    }
+
+    func judgeNoise(_ contrast: @autoclosure () -> Float?, at ms: Int) {
+        guard ms - noiseChecked >= 5000 else { return }
+        noiseChecked = ms
+        let spoken = meeting.rows.reversed().prefix { $0.end > ms - 60_000 }.reduce(0) { $0 + $1.end - max($1.start, ms - 60_000) }
+        let now = SoundCheck.noisy(contrast(), spoken: spoken, already: noisy)
+        if now != noisy { noisy = now }
     }
 
     /// A Mac that falls asleep on its own would end the recording.
@@ -291,6 +303,7 @@ final class Session: ObservableObject {
             guard let self, self.meetingID == id, [.live, .finishing].contains(self.phase) else { return }
             self.elapsed = ms
             if self.sound != check.live { self.sound = check.live }
+            self.judgeNoise(check.contrast, at: ms)
             self.clock.meter = Array(self.clock.meter.dropFirst()) + [value]
             self.keepParts()
             self.watchEngine()
@@ -328,6 +341,7 @@ final class Session: ObservableObject {
         phase = .finishing
         status = L("전체 녹음으로 화자와 발언을 다시 맞추고 있습니다.", "Matching speakers and words again using the full recording.")
         sound = .listening
+        noisy = false
         // The live text is safe from here on, whatever the final pass does.
         keep(audio: false)
         let id = meetingID
@@ -350,6 +364,8 @@ final class Session: ObservableObject {
 
     private func forgetKeeping() {
         sound = .listening
+        noisy = false
+        noiseChecked = 0
         player.clear()
         keeping = .none
         keepingAudio = false

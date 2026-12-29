@@ -197,6 +197,31 @@ class IdentityTests(unittest.TestCase):
         b = Window([], [Turn(0, 2000, "a"), Turn(3000, 4500, "b")], [], {"a": [1, .02], "b": [1, .05]})
         self.assertEqual([t.label for t in tracker.resolve(b, 0, 6000)], ["s1", "s2"])
 
+    def test_later_speech_corrects_who_said_the_earlier_words(self):
+        meeting = Transcript()
+        words = [Word(i * 1000 + 100, i * 1000 + 600, f"w{i}") for i in range(30)]
+        def hear(end, turns, vectors):
+            start = max(0, end - 18000)
+            heard = [w for w in words if start <= w.start < end]
+            return meeting.update(Window(heard, turns, [], vectors, whole=True), start, end)
+        hear(12000, [Turn(0, 12000, "0")], {"0": [1, 0]})
+        self.assertEqual({w.speaker for w in meeting.words}, {"s1"})
+        # Two people after all, also in the part before this window.
+        hear(30000, [Turn(0, 8000, "0"), Turn(8000, 10000, "1"), Turn(10000, 30000, "0")], {"0": [1, 0], "1": [0, 1]})
+        self.assertEqual([w.text for w in meeting.words], [w.text for w in words])
+        self.assertEqual([w.text for w in meeting.words if w.speaker == "s2"], ["w8", "w9"])
+
+    def test_a_voice_that_was_joined_for_a_moment_gets_its_number_back(self):
+        tracker = SpeakerTracker()
+        apart = [Turn(0, 5000, "0"), Turn(5000, 9000, "1")]
+        vectors = {"0": [1, 0], "1": [0, 1]}
+        tracker.resolve(Window([], apart, [], vectors), 0, 9000, True)
+        tracker.resolve(Window([], [Turn(0, 12000, "0")], [], {"0": [1, .1]}), 0, 12000, True)
+        self.assertEqual(set(tracker.profiles()), {"s1"})
+        again = tracker.resolve(Window([], [Turn(0, 5000, "1"), Turn(5000, 9000, "0"), Turn(12000, 15000, "0")], [],
+                                       {"1": [1, 0], "0": [0, 1]}), 0, 15000, True)
+        self.assertEqual([t.label for t in again], ["s1", "s2", "s2"])
+
     def test_rolling_windows_and_global_reconciliation(self):
         transcript = Transcript()
         for end in range(3000, 120001, 3000):

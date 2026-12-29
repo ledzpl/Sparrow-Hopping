@@ -67,6 +67,9 @@ struct SoundCheck {
     private var samples = 0
     /// Loudness of the last ten seconds, one value per buffer.
     private var recent: [(at: Int, clipped: Bool, peak: Float)] = []
+    /// Loudness in decibels of each tenth of a second in the last minute.
+    private var minute: [Float] = []
+    private var energy: Float = 0, gathered = 0
 
     mutating func add(_ pcm: UnsafeBufferPointer<Float>) {
         guard !pcm.isEmpty else { return }
@@ -75,6 +78,14 @@ struct SoundCheck {
             let level = abs(x)
             peak = max(peak, level)
             if level >= 0.985 { full += 1 }
+            energy += x * x
+            gathered += 1
+            if gathered == 1600 {
+                minute.append(10 * log10(energy / 1600 + 1e-14))
+                if minute.count > 600 { minute.removeFirst() }
+                energy = 0
+                gathered = 0
+            }
         }
         samples += pcm.count
         recent.append((samples, full >= 3, peak))
@@ -86,5 +97,20 @@ struct SoundCheck {
         if recent.filter(\.clipped).count >= 3 { return .clipped }
         if samples >= 80_000, recent.allSatisfy({ $0.peak < 0.0003 }) { return .silent }
         return .listening
+    }
+
+    /// How far the loud moments of the last minute rise above the background.
+    var contrast: Float? {
+        guard minute.count == 600 else { return nil }
+        let sorted = minute.sorted()
+        return sorted[570] - sorted[60]
+    }
+
+    /// In far-field meetings, minutes with speech measured 9 dB or more. With
+    /// noise added, words were lost quickly below 8. A pause has little contrast
+    /// too, so this only counts when `spoken` ms of the last minute were speech.
+    static func noisy(_ contrast: Float?, spoken: Int, already: Bool) -> Bool {
+        guard let contrast, spoken >= 12_000 else { return false }
+        return contrast < (already ? 9 : 8)
     }
 }

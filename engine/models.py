@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
+from dataclasses import replace
 from pathlib import Path
 
 from .alignment import Window, Word, unheard
@@ -203,13 +204,14 @@ class LocalModels:
         if max(abs(low), abs(high)) < 0.0001:
             return Window([], [], [], {})
         offset = start // 16
-        future = self.pool.submit(self.diarize, pcm, start)
+        future = self.pool.submit(self.diarize, pcm, start, not final)
         try:
             words = (self._transcribe_all(pcm, offset, progress) if final
                      else self._transcribe(pcm, offset))
         finally:
             turns, overlaps, vectors = future.result()
-        words = self._fill(pcm, offset, words, turns)
+        # The turns reach back to the start of the meeting, this sound does not.
+        words = self._fill(pcm, offset, words, [replace(t, start=max(offset, t.start)) for t in turns if t.end > offset])
         # A speaker miss is not a reason to drop recognized text. The aligner
         # retains it under "unknown" instead of guessing a participant.
-        return Window(words, turns, overlaps, vectors)
+        return Window(words, turns, overlaps, vectors, whole=not final)

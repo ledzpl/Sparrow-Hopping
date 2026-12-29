@@ -70,7 +70,7 @@ class Community:
             self.cache[absolute_start] = entry
         return entry
 
-    def _centroids(self, vectors, masks):
+    def _centroids(self, vectors, masks, most=4096):
         clean_frames = (masks * (masks.sum(axis=-1, keepdims=True) == 1)).sum(axis=1)
         valid = np.isfinite(vectors).all(axis=2) & (np.linalg.norm(vectors, axis=2) > 1e-8)
         support = (clean_frames >= 0.2 * FRAMES) & valid
@@ -99,8 +99,8 @@ class Community:
         if len(data) == 1:
             return data
         # Bound the quadratic linkage matrix for very long meetings.
-        if len(data) > 4096:
-            data = data[np.linspace(0, len(data) - 1, 4096, dtype=int)]
+        if len(data) > most:
+            data = data[np.linspace(0, len(data) - 1, most, dtype=int)]
         tree = linkage(normalized(data), method="centroid", metric="euclidean")
         labels = fcluster(tree, 0.6, criterion="distance") - 1
         features = self.plda(self.xvec(data), lda_dim=128)
@@ -125,14 +125,28 @@ class Community:
             centers = capped_means(data, self.limit)
         return centers
 
-    def __call__(self, pcm, first_sample=0):
+    def __call__(self, pcm, first_sample=0, whole=False):
+        """Who speaks when in this sound, or `whole`, in everything heard up to its end.
+
+        A few seconds of a distant voice say little about who it is. Together
+        with all earlier windows, which are cached, the same voice is clear.
+        """
         steps = max(0, (len(pcm) - CHUNK + RATE - 1) // RATE)
         offsets = range(0, (steps + 1) * RATE, RATE)
         observations = [self._window(pcm[i:i + CHUNK], first_sample + i) for i in offsets]
+        length = len(pcm)
+        if whole and first_sample:
+            known = {first_sample + i: found for i, found in zip(offsets, observations)}
+            length += first_sample
+            known |= {at: found for at, found in self.cache.items() if at + CHUNK <= length}
+            offsets = sorted(known)
+            observations = [known[at] for at in offsets]
+            first_sample = 0
         masks, vectors = (np.stack(values) for values in zip(*observations))
         if not masks.any():
             return [], [], {}
-        centers = self._centroids(vectors, masks)
+        # Live text has 3 s for everything, also on a slower Mac.
+        centers = self._centroids(vectors, masks, 1500 if whole else 4096)
         cost = normalized(vectors) @ normalized(centers).T
         assignments = np.full((len(offsets), 3), -1, dtype=int)
         for i, score in enumerate(cost):
@@ -144,7 +158,7 @@ class Community:
             else:
                 slot, speaker = linear_sum_assignment(score[active], maximize=True)
                 assignments[i, active[slot]] = speaker
-        return reconstruct(offsets, masks, assignments, centers, first_sample, len(pcm))
+        return reconstruct(offsets, masks, assignments, centers, first_sample, length)
 
 
 def reconstruct(offsets, masks, assignments, centers, first_sample, length):

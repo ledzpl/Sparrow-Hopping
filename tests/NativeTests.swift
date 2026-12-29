@@ -69,6 +69,27 @@ enum NativeTests {
         let calm = (0..<1600).map { 0.1 * sin(Float($0) * 0.2) }
         for _ in 0..<101 { calm.withUnsafeBufferPointer { check.add($0) } }
         precondition(check.live == .listening)
+        // Speech that rises 20 dB above the background, and speech that hardly does.
+        func minute(_ quiet: Float, seconds: Int = 60) -> Float? {
+            var check = SoundCheck()
+            for i in 0..<(seconds * 10) {
+                let level: Float = i % 10 < 5 ? 0.02 : quiet
+                let part = (0..<1600).map { level * sin(Float($0) * 0.2) }
+                part.withUnsafeBufferPointer { check.add($0) }
+            }
+            return check.contrast
+        }
+        precondition(abs(minute(0.002)! - 20) < 0.1 && minute(0.002, seconds: 59) == nil)
+        precondition(!SoundCheck.noisy(minute(0.002), spoken: 30_000, already: false))
+        precondition(SoundCheck.noisy(minute(0.01), spoken: 30_000, already: false))
+        precondition(!SoundCheck.noisy(minute(0.01), spoken: 5_000, already: false) && !SoundCheck.noisy(nil, spoken: 30_000, already: true))
+        precondition(!SoundCheck.noisy(8.5, spoken: 30_000, already: false) && SoundCheck.noisy(8.5, spoken: 30_000, already: true))
+        // Quiet meetings become louder, never silence, never softer, never past full scale.
+        precondition(Recording.gain([]) == 1 && Recording.gain([0, 0, 0]) == 1 && Recording.gain(Array(repeating: 0.3, count: 100)) == 1)
+        precondition(abs(Recording.gain(Array(repeating: 0.001, count: 950) + Array(repeating: 0.0126, count: 50)) - 10) < 0.01)
+        precondition(Recording.gain(Array(repeating: 0.001, count: 100)) == 16)
+        precondition(Recording.louder(1000, 10) == 10000 && Recording.louder(.min, 16) >= -32767 && Recording.louder(.max, 16) <= 32767)
+        precondition(stride(from: 0, to: 32000, by: 100).map { Recording.louder(Int16($0), 4) }.reduce((true, Int16(-1))) { ($0.0 && $1 >= $0.1, $1) }.0)
         let all = InputDevice.all()
         precondition(InputDevice.standard().map { input in all.contains { $0.id == input.id } } ?? true)
         print("Sound check OK, input devices \(all.count)")
