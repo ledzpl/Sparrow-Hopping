@@ -53,8 +53,12 @@ final class Diagnostics {
     /// Only lines the engine's own code or native libraries print about themselves.
     static func engineLines(_ raw: Data) -> [String] {
         let known = ["sparrow:", "ggml_", "GGML_", "Fatal Python error", "Current thread", "Thread 0x", "  File ", "libc++abi", "Assertion failed"]
-        return String(decoding: raw, as: UTF8.self).split(separator: "\n").map(String.init)
-            .filter { line in known.contains { line.hasPrefix($0) } && !line.contains("compile_pipeline") }.suffix(40).map { String($0.prefix(300)) }
+        let lines = String(decoding: raw, as: UTF8.self).split(separator: "\n").map(String.init)
+        let ours = lines.filter { (line: String) -> Bool in
+            if line.contains("compile_pipeline") { return false }
+            return known.contains { line.hasPrefix($0) }
+        }
+        return ours.suffix(40).map { String($0.prefix(300)) }
     }
 
     private static var chip: String {

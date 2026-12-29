@@ -12,7 +12,10 @@ enum NativeTests {
         let kept = Recording()!
         precondition(kept.samples == 0)
         // Seven seconds that rise in pitch, in uneven pieces with one bad value.
-        var wave = (0..<112_000).map { i in Float(0.3 * sin(2 * Double.pi * (200 + Double(i) / 400) * Double(i) / 16000)) }
+        var wave = (0..<112_000).map { (i: Int) -> Float in
+            let time = Double(i) / 16000, pitch = 200 + Double(i) / 400
+            return Float(0.3 * sin(2 * Double.pi * pitch * time))
+        }
         wave[50] = .nan
         wave[51] = 9
         for start in stride(from: 0, to: wave.count, by: 1371) {

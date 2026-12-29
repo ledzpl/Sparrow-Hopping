@@ -90,8 +90,22 @@ private struct Perch: View {
     @ViewState private var hovered = false
     @Environment(\.accessibilityDifferentiateWithoutColor) private var distinguish
 
+    private var percent: String { "\(Int((share * 100).rounded()))%" }
+
+    private var hint: String {
+        if automatic {
+            return L("저장된 목소리와 비슷해 자동으로 붙인 이름입니다. 눌러서 확인하거나 고치세요.", "Named automatically because it sounds like a saved voice. Click to confirm or change it.")
+        }
+        return L("\(name) 이름 변경 · 발언 시간 \(percent)", "Rename \(name) · \(percent) of speaking time")
+    }
+
+    private var spoken: String {
+        let how = automatic ? L(", 자동으로 붙인 이름", ", named automatically") : ""
+        let part = L(", 발언 비율 ", ", share of speaking time ")
+        return "\(name)\(how)\(part)\(percent)"
+    }
+
     var body: some View {
-        let percent = "\(Int((share * 100).rounded()))%"
         let color = Color.speaker(uid)
         Button(action: action) {
             VStack(spacing: 6) {
@@ -117,10 +131,8 @@ private struct Perch: View {
             }.frame(maxWidth: .infinity).contentShape(Rectangle())
         }
         .buttonStyle(.plain).onHover { hovered = $0 }
-        .help(automatic ? L("저장된 목소리와 비슷해 자동으로 붙인 이름입니다. 눌러서 확인하거나 고치세요.", "Named automatically because it sounds like a saved voice. Click to confirm or change it.")
-                        : L("\(name) 이름 변경 · 발언 시간 \(percent)", "Rename \(name) · \(percent) of speaking time"))
-        .accessibilityLabel(name + (automatic ? L(", 자동으로 붙인 이름", ", named automatically") : "")
-                            + L(", 발언 비율 ", ", share of speaking time ") + percent)
+        .help(hint)
+        .accessibilityLabel(spoken)
         .accessibilityHint(L("이름을 바꿉니다", "Changes the name"))
     }
 }

@@ -3,9 +3,16 @@ import Foundation
 enum Language {
     /// Korean or English, whichever comes first in macOS settings (or in the
     /// per-app language setting). A Mac that uses neither gets English.
-    static var korean = Locale.preferredLanguages.lazy
-        .map { $0.lowercased().prefix { $0 != "-" && $0 != "_" } }
-        .first { $0 == "ko" || $0 == "en" } == "ko"
+    static var korean: Bool = {
+        let known = Locale.preferredLanguages.map(code).first { ["ko", "en"].contains($0) }
+        return known == "ko"
+    }()
+
+    /// "zh" for "zh-Hant-TW".
+    static func code(_ identifier: String) -> String {
+        let end = identifier.firstIndex { "-_".contains($0) } ?? identifier.endIndex
+        return identifier[..<end].lowercased()
+    }
 }
 
 /// Both wordings sit side by side where they are used.
@@ -22,8 +29,9 @@ enum SpeechLanguage {
 
     /// The language this Mac is used in is the best first guess.
     static func standard(_ preferred: [String] = Locale.preferredLanguages) -> String {
-        preferred.first.map { String($0.lowercased().prefix { $0 != "-" && $0 != "_" }) }
-            .flatMap { codes.contains($0) ? $0 : nil } ?? auto
+        guard let first = preferred.first else { return auto }
+        let code = Language.code(first)
+        return codes.contains(code) ? code : auto
     }
 
     static func saved(in store: UserDefaults = .standard) -> String {
