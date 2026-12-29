@@ -63,12 +63,12 @@ final class Engine {
         feeder.start()
     }
 
-    func start(mode: String = "live", maxSpeakers: Int = 0) {
+    func start(mode: String = "live", maxSpeakers: Int = 0, language: String = SpeechLanguage.auto) {
         let child = Process()
         child.executableURL = runtime.python
         child.currentDirectoryURL = runtime.home
         child.arguments = ["-I", "-B", "-u", runtime.resources.appendingPathComponent("main.py").path,
-                           mode, runtime.models.path, "--max-speakers", String(maxSpeakers)]
+                           mode, runtime.models.path, "--max-speakers", String(maxSpeakers), "--language", language]
         let stdin = Pipe(), stdout = Pipe(), stderr = Pipe()
         input = stdin
         // Writing to an engine that is gone is an error to handle, not a signal.

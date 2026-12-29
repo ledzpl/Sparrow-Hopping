@@ -15,10 +15,10 @@ from unittest.mock import MagicMock
 
 import numpy as np
 
-from engine.alignment import Transcript, Turn
+from engine.alignment import Transcript, Turn, rows
 from engine.assets import ASR_FILE, INDEX, PINNED, ModelError, check, validate
 from engine.community import reconstruct
-from engine.models import LocalModels, RATE
+from engine.models import LANGUAGES, LocalModels, RATE
 from engine.networks import FRAMES, CHUNK
 
 ROOT = Path(os.environ.get("HANJARI_RESOURCES", "Sparrow Hopping.app/Contents/Resources")).resolve()
@@ -94,8 +94,11 @@ assert len(importlib.metadata.entry_points(group="transcribe_cpp.native")) == 1
 
 class InferenceTests(unittest.TestCase):
     def test_korean_forward_and_empty_audio(self):
-        with LocalModels(MODELS) as model, tempfile.TemporaryFile() as stream:
-            self.assertEqual(model.language, "ko")
+        with LocalModels(MODELS, language="ko") as model, tempfile.TemporaryFile() as stream:
+            import transcribe_cpp
+            with transcribe_cpp.Model(str(MODELS / ASR_FILE), backend="cpu") as asr:
+                self.assertEqual(set(asr.capabilities.languages), set(LANGUAGES))
+                self.assertTrue(asr.capabilities.supports_language_detect)
             model.verify()
             self.assertEqual(len(model.diarize.cache), 0)
             stream.write(bytes(RATE * 3 * 4))
@@ -108,10 +111,10 @@ class InferenceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Non-finite"):
                 model.run(stream, 0, RATE * 3)
 
-    def test_shorter_retry_keeps_offsets_and_korean_parameters(self):
+    def test_shorter_retry_keeps_offsets_and_language(self):
         class Truncated(Exception):
             pass
-        model = LocalModels(MODELS)
+        model = LocalModels(MODELS, language="ko")
         model.truncated = Truncated
         model.session = MagicMock()
         item = SimpleNamespace(text="네.", t0_ms=10, t1_ms=140)
@@ -121,6 +124,59 @@ class InferenceTests(unittest.TestCase):
         self.assertEqual([word.start for word in result], [1210, 5210])
         self.assertEqual(model.session.run.call_args.kwargs,
                          dict(language="ko", timestamps="word", transcript_style="verbatim"))
+
+    def test_other_languages_chosen_and_detected(self):
+        """With voices that come with macOS, where they are installed."""
+        cases = [("Anna", "de", "Heute legen wir den Zeitplan für die nächste Woche fest.", "Zeitplan"),
+                 ("Kyoko", "ja", "今日の会議では来週の予定を決めます。", "会議"),
+                 ("Tingting", "zh", "今天的会议我们来决定下周的日程。", "会议"),
+                 ("Samantha", "en", "Today we will decide the schedule for next week.", "schedule")]
+        with tempfile.TemporaryDirectory() as folder:
+            clips = []
+            for voice, language, text, word in cases:
+                path = Path(folder) / f"{language}.wav"
+                subprocess.run(["say", "-v", voice, "-o", str(path), "--data-format=LEI16@16000", text],
+                               capture_output=True, timeout=30)
+                if path.is_file() and path.stat().st_size > 20000:
+                    with wave.open(str(path)) as reader:
+                        clips.append((language, word, np.frombuffer(reader.readframes(reader.getnframes()), "<i2").astype("f") / 32768))
+            if not clips:
+                self.skipTest("No system voices")
+            for chosen in (True, False):
+                with LocalModels(MODELS) as model:
+                    for language, word, pcm in clips:
+                        with self.subTest(language=language, chosen=chosen):
+                            model.language = language if chosen else None
+                            words = model._transcribe(pcm, 0)
+                            self.assertIn(word, rows(words)[0]["text"])
+                            # Fine enough to change speakers inside the sentence.
+                            self.assertGreaterEqual(len(words), 6)
+
+    def test_two_languages_in_one_recording(self):
+        """Whichever language is chosen, the sentence in the other one is kept."""
+        with tempfile.TemporaryDirectory() as folder:
+            clips = []
+            for i, (voice, text) in enumerate([("Yuna", "오늘 회의에서는 다음 주 일정을 정하겠습니다."),
+                                               ("Samantha", "Can we move the launch to next Thursday?")]):
+                path = Path(folder) / f"{i}.wav"
+                subprocess.run(["say", "-v", voice, "-o", str(path), "--data-format=LEI16@16000", text],
+                               capture_output=True, timeout=30)
+                if not path.is_file() or path.stat().st_size < 20000:
+                    self.skipTest("No system voices")
+                with wave.open(str(path)) as reader:
+                    clips += [np.frombuffer(reader.readframes(reader.getnframes()), "<i2").astype("f") / 32768,
+                              np.zeros(RATE // 2, dtype="f")]
+        for order in (clips, clips[2:] + clips[:2]):
+            pcm = np.concatenate(order)
+            with LocalModels(MODELS) as model, tempfile.TemporaryFile() as stream:
+                stream.write(pcm.tobytes())
+                stream.flush()
+                for language in ("ko", "en", None):
+                    with self.subTest(language=language, korean_first=order is clips):
+                        model.language = language
+                        text = " ".join(w.text for w in model.run(stream, 0, len(pcm)).words)
+                        self.assertIn("회의", text)
+                        self.assertIn("launch", text)
 
     def test_long_recording_is_cut_where_it_is_quiet(self):
         import numpy as np

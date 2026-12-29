@@ -31,6 +31,9 @@ final class Session: ObservableObject {
     @Published var error = ""
     @Published var notice = ""
     @Published var limit = 0
+    @Published var language = SpeechLanguage.saved() {
+        didSet { UserDefaults.standard.set(language, forKey: SpeechLanguage.key) }
+    }
     @Published var micName = ""
     @Published var copied = false
     @Published var permissionMissing = false
@@ -242,7 +245,7 @@ final class Session: ObservableObject {
                 }
                 self.status = L("음성 엔진을 시작하고 있습니다.", "Starting the speech engine.")
                 self.prepareEngine()
-                self.engine?.start(maxSpeakers: self.limit)
+                self.engine?.start(maxSpeakers: self.limit, language: self.language)
             }
         }
     }
@@ -632,7 +635,7 @@ final class Session: ObservableObject {
         aliases = nil
         progress = 0
         prepareEngine()
-        engine?.start(maxSpeakers: limit)
+        engine?.start(maxSpeakers: limit, language: language)
     }
 
     /// An engine can also hang without ending. It normally reports every 3 seconds.
@@ -704,6 +707,7 @@ final class Session: ObservableObject {
                 do {
                     let copied = try Migration.copy(from: old, to: new)
                     if copied > 0 { Diagnostics.shared.note("copied \(copied) files of 0.9") }
+                    Migration.keepKorean(copied: copied)
                 } catch {
                     Diagnostics.shared.note("copying 0.9 failed: \((error as NSError).domain) \((error as NSError).code)")
                     problem = L("이전 버전의 회의록을 모두 가져오지 못했습니다. 저장 공간을 확인하고 앱을 다시 열어 주세요. 원본은 그대로 있습니다.", "Couldn't copy all meetings of the earlier version. Check free space and open the app again. The originals are unchanged.")
@@ -717,6 +721,7 @@ final class Session: ObservableObject {
                 }
             } catch { Diagnostics.shared.note("recovery failed: \(type(of: error))") }
         }
+        language = SpeechLanguage.saved()
         let count = library.count
         DispatchQueue.main.async {
             self.kept = count

@@ -2,14 +2,16 @@ from __future__ import annotations
 
 import itertools
 import random
+import re
 import unittest
+from pathlib import Path
 from types import SimpleNamespace as Obj
 
 from engine.alignment import (
     UNKNOWN, SpeakerTracker, Transcript, Turn, Window, Word, align, dot, intervals, match,
-    rows, simultaneous, splice, unit,
+    rows, simultaneous, splice, unheard, unit,
 )
-from engine.models import read_asr
+from engine.models import LANGUAGES, read_asr, unspaced
 
 
 class AdapterTests(unittest.TestCase):
@@ -33,6 +35,36 @@ class AdapterTests(unittest.TestCase):
     def test_recover_zero_length_word(self):
         result = Obj(text="네", words=[Obj(text="네", t0_ms=90, t1_ms=90)], segments=[])
         self.assertEqual(read_asr(result, 2000, 95), [Word(2090, 2091, "네")])
+
+
+class LanguageTests(unittest.TestCase):
+    def joined(self, *texts):
+        return rows([Word(i * 100, i * 100 + 90, t, "s1") for i, t in enumerate(texts)])[0]["text"]
+
+    def test_spaces_follow_the_writing_system(self):
+        self.assertEqual(self.joined("今", "日", "の", "会", "議", "では", "、", "AI", "を", "使う", "。"), "今日の会議では、AIを使う。")
+        self.assertEqual(self.joined("今天", "的", "会议", "，", "3", "点", "。"), "今天的会议，3点。")
+        self.assertEqual(self.joined("오늘", "회의", "3", "시", "美", "대표"), "오늘 회의 3 시 美 대표")
+        self.assertEqual(self.joined("Guten", "Tag", "!"), "Guten Tag!")
+        self.assertEqual(self.joined("هل", "نبدأ", "؟"), "هل نبدأ؟")
+
+    def test_unspaced_languages_are_recognized(self):
+        self.assertEqual(unspaced("今日の会議です。"), "ja")
+        self.assertEqual(unspaced("今天开会。"), "zh")
+        for text in ("", "오늘 회의", "美 대표단이 도착했습니다", "Hello", "Σήμερα", "اليوم"):
+            self.assertIsNone(unspaced(text))
+
+    def test_speech_without_words_is_found(self):
+        turns = [Turn(0, 2000, "a"), Turn(2100, 4500, "b"), Turn(6000, 6800, "a"), Turn(9000, 12000, "a")]
+        words = [Word(100, 900, "안녕"), Word(1000, 1900, "하세요"), Word(10500, 11900, "네")]
+        self.assertEqual(unheard(words, turns), [(1900, 4500), (9000, 10500)])
+        self.assertEqual(unheard([], turns[:2]), [(0, 4500)])
+        self.assertEqual(unheard(words, []), [])
+
+    def test_app_offers_what_the_engine_accepts(self):
+        source = Path(__file__).resolve().parents[1] / "mac/Language.swift"
+        listed = re.search(r"codes = \[(.*?)\]", source.read_text()).group(1)
+        self.assertEqual(tuple(re.findall(r"\w+", listed)), LANGUAGES)
 
 
 class AlignmentTests(unittest.TestCase):

@@ -12,8 +12,8 @@ from engine.main import main
 
 
 class FixtureModels:
-    def __init__(self, root, limit):
-        assert limit == 3
+    def __init__(self, root, limit, language):
+        assert limit == 3 and language == "ja"
         assert os.environ.get("HF_HUB_OFFLINE") == "1"
         assert os.environ.get("PYANNOTE_METRICS_ENABLED") == "0"
 

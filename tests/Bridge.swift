@@ -62,7 +62,7 @@ enum BridgeTests {
             default: break
             }
         }
-        engine.start(maxSpeakers: 3)
+        engine.start(maxSpeakers: 3, language: "ja")
         let deadline = Date().addingTimeInterval(12)
         while !finished && Date() < deadline {
             RunLoop.main.run(until: Date().addingTimeInterval(0.05))

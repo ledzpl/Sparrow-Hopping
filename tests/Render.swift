@@ -79,6 +79,9 @@ private final class SnapshotWindow: MeetingWindow {
         let mic = InputDevice(device: 1, id: "built-in", name: L("MacBook Pro 마이크", "MacBook Pro Microphone"),
                               bluetooth: false, volume: 0.8)
         let session = Session(runtime, readInputs: { (mic, [mic]) })
+        let chosen = UserDefaults.standard.object(forKey: SpeechLanguage.key)
+        defer { UserDefaults.standard.set(chosen, forKey: SpeechLanguage.key) }
+        session.language = L("ko", "en")
         session.phase = .setup
         try snapshot(MainView(session: session), "setup", standard)
         try snapshot(MainView(session: session), "setup-split", split)

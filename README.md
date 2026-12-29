@@ -1,10 +1,10 @@
-# Sparrow Hopping 0.10.0
+# Sparrow Hopping 0.11.0
 
 [English](#english) · [한국어](#한국어)
 
 ## English
 
-An app for Apple silicon Macs that records a meeting with one microphone and writes down who said what in Korean. The transcript shows the time since the meeting started, the speaker's name and their words, and you can save it as a text file.
+An app for Apple silicon Macs that records a meeting with one microphone and writes down who said what, in 14 languages. The transcript shows the time since the meeting started, the speaker's name and their words, and you can save it as a text file.
 
 - **No network needed.** Recording, speech recognition, speaker separation and voice memory all work with the internet off.
 - **Never leaves this Mac.** The app runs in the macOS sandbox without permission to use the network, so macOS itself blocks every connection.
@@ -16,7 +16,7 @@ An app for Apple silicon Macs that records a meeting with one microphone and wri
 
 1. Quit any earlier version with **⌘Q**, then open **Sparrow Hopping.app**. To use it on another Mac, copy **Sparrow Hopping-macOS.zip**, unzip it and open the app inside. If macOS blocks it, see [Opening it on another Mac](#opening-it-on-another-mac).
 2. Choose the meeting room microphone under **Mic** on the start screen and place it in the middle of the table. Let everyone know you are recording.
-3. Click **Start Meeting** and allow microphone access the first time. Leave **Max people** on **Auto** unless you know the most people who will attend.
+3. Under **Spoken**, choose the language used most in the meeting. Click **Start Meeting** and allow microphone access the first time. Leave **Max people** on **Auto** unless you know the most people who will attend.
 4. Each sparrow on the wire is a participant. Click one, such as **Speaker 1**, to enter a name. It applies to everything that speaker said in this meeting.
 5. Click **End Meeting** to turn off the mic and start the final analysis. If you cannot wait, **Finish with Live Text** keeps the text shown so far. Use the pencil beside a remark to fix its text or speaker.
 6. The transcript and recording are encrypted and kept automatically, titled with the time the meeting started. Click **Meetings** on the start screen to open, play or delete them. Search by date, name or words. Click a time in the transcript to listen from there.
@@ -36,7 +36,9 @@ If there is no **Open Anyway** button on a work Mac, your organization may not a
 
 ### Good to know
 
-- **Language:** the app appears in Korean if Korean is above English in **System Settings → General → Language & Region**, and in English otherwise. You can set the language for this app alone under **Applications** on the same screen. Speech is always transcribed as Korean.
+- **Language:** the app appears in Korean if Korean is above English in **System Settings → General → Language & Region**, and in English otherwise. You can set the language for this app alone under **Applications** on the same screen.
+- **Spoken languages:** Korean, English, Japanese, Chinese, French, German, Italian, Spanish, Portuguese, Greek, Dutch, Polish, Vietnamese and Arabic. The first choice is the language of your Mac, whatever language the app appears in. Choose it yourself when you know it, because **Detect** can misread short remarks.
+- **Meetings in two languages:** choose the language used most. Sentences in another supported language are written in that language, and parts the model leaves out are analyzed once more. Foreign words inside a sentence, short remarks and quick changes of language are more likely to be wrong. Nothing is translated.
 - **Accuracy:** names, technical terms, distant voices and people talking over each other may be transcribed incorrectly. Words appear a few seconds late and may change until the final analysis is done, so check the final transcript. A bubble with three dots marks text still being analyzed, and two overlapping bubbles mark people talking at once.
 - **Better sound:** distance matters most, so keep the microphone close to the people speaking. Prefer a built-in or USB microphone, because Bluetooth ones have lower quality and favor one person. The app warns you when the input volume is 0, the sound distorts, or no sound comes in. macOS noise removal such as Voice Isolation is not used, because it is made for calls with one speaker and can remove distant voices.
 - **Voice memory:** off until you turn it on in **Settings** with the participants' consent. Then, when you name someone who has spoken for about 3 seconds or more, the app saves their name and voice traits (256 numbers) so it can name them in later meetings. The bar at the bottom tells you whether the voice was saved. If a match is not certain, click the sparrow to see a suggested name. Automatic names can be wrong. If you already used it in version 0.9, your choice is kept.
@@ -52,7 +54,7 @@ If there is no **Open Anyway** button on a work Mac, your organization may not a
 
 ## 한국어
 
-회의실에서 마이크 하나로 여러 사람의 한국어 발언을 기록하는 Apple Silicon Mac용 앱입니다. 회의가 시작된 뒤 흐른 시간, 화자 이름, 발언 순서로 전문을 표시하고 저장합니다.
+회의실에서 마이크 하나로 여러 사람의 발언을 14개 언어로 기록하는 Apple Silicon Mac용 앱입니다. 회의가 시작된 뒤 흐른 시간, 화자 이름, 발언 순서로 전문을 표시하고 저장합니다.
 
 - **네트워크가 필요 없습니다.** 녹음, 음성 인식, 화자 구분, 목소리 기억이 모두 인터넷을 꺼도 작동합니다.
 - **이 Mac을 벗어나지 않습니다.** 앱은 네트워크 권한 없이 macOS 샌드박스에서 실행되므로, 모든 연결을 macOS가 차단합니다.
@@ -64,7 +66,7 @@ If there is no **Open Anyway** button on a work Mac, your organization may not a
 
 1. 이전 버전이 실행 중이면 **⌘Q**로 종료합니다. 이 폴더의 **Sparrow Hopping.app**을 엽니다. 다른 위치로 옮길 때는 **Sparrow Hopping-macOS.zip** 하나를 복사한 뒤 압축을 풀어 나온 앱을 엽니다. macOS가 실행을 막으면 [다른 Mac에서 처음 열기](#다른-mac에서-처음-열기)를 따르세요.
 2. 시작 화면의 **마이크**에서 회의실 마이크를 선택하고 테이블 중앙에 놓습니다. 참석자에게 녹음 사실을 알립니다.
-3. **회의 시작**을 누르고, 처음이면 마이크 접근을 허용합니다. 아래쪽의 **최대 인원**은 기본값이 **자동**입니다. 인원수 상한을 아는 경우에만 바꿉니다.
+3. **회의 언어**에서 회의에 가장 많이 쓰는 언어를 고릅니다. **회의 시작**을 누르고, 처음이면 마이크 접근을 허용합니다. 아래쪽의 **최대 인원**은 기본값이 **자동**입니다. 인원수 상한을 아는 경우에만 바꿉니다.
 4. 전깃줄에 앉은 참새가 참여자입니다. **화자 1** 같은 참새를 눌러 이름을 입력합니다. 이 회의에서 같은 화자로 분류된 앞뒤 발언에 모두 적용됩니다. 설정에서 **목소리 기억**을 켜면 다음 회의부터 이름을 자동으로 표시합니다.
 5. **회의 종료**를 누르면 마이크가 꺼지고 최종 분석이 시작됩니다. 기다리기 어려우면 **실시간 기록으로 마치기**를 눌러 지금까지 표시된 전문을 쓸 수 있습니다. 발언 오른쪽 연필을 누르면 한 줄의 화자나 문장을 고칠 수 있습니다.
 6. 전문과 녹음은 자동으로 암호화해 보관하며, 제목은 **2026년 12월 30일 14시 12분**처럼 회의 시작 시각입니다. 시작 화면의 **회의록**에서 날짜, 이름, 발언으로 찾아 다시 열고, 듣고, 삭제할 수 있습니다. 발언의 시각을 누르면 그 부분부터 재생합니다.
@@ -89,7 +91,8 @@ Apple 공증을 받지 않은 앱이라 처음 열 때 macOS가 막을 수 있�
 - 방금 말한 사람의 참새가 날개를 퍼덕이며 깡충 뜁니다. 사람은 목도리 색으로 구분합니다. 분석을 거친 뒤 움직이므로 실제 말보다 몇 초 늦습니다. 이름 아래 숫자는 전체 발언 시간 중 그 사람의 비율입니다.
 - 참새 아래 색 띠는 누가 언제 말했는지 보여 줍니다. 누르면 그 발언으로 이동합니다. 다른 사람과 겹친 발언은 아래쪽 절반에 표시합니다.
 - 창 위쪽의 자물쇠와 **이 Mac에서만 실행**은 녹음 중에도 계속 표시됩니다.
-- 화면 언어는 macOS를 따릅니다. **시스템 설정 → 일반 → 언어 및 지역**에서 한국어가 영어보다 위에 있으면 한국어로, 그 외에는 영어로 표시합니다. 같은 화면의 **응용 프로그램**에서 이 앱의 언어만 따로 고를 수 있습니다. [영어 화면](docs/idle-en.png). 받아쓰는 언어는 화면 언어와 관계없이 한국어입니다.
+- 화면 언어는 macOS를 따릅니다. **시스템 설정 → 일반 → 언어 및 지역**에서 한국어가 영어보다 위에 있으면 한국어로, 그 외에는 영어로 표시합니다. 같은 화면의 **응용 프로그램**에서 이 앱의 언어만 따로 고를 수 있습니다. [영어 화면](docs/idle-en.png).
+- 받아쓰는 언어는 화면 언어와 별개이며 시작 화면의 **회의 언어**에서 고릅니다. 한국어, 영어, 일본어, 중국어, 프랑스어, 독일어, 이탈리아어, 스페인어, 포르투갈어, 그리스어, 네덜란드어, 폴란드어, 베트남어, 아랍어를 지원합니다. 처음에는 Mac의 언어로 정해지고, 0.9의 회의록을 가져왔다면 한국어로 정해집니다. **자동 감지**는 짧은 말을 다른 언어로 적을 수 있으니, 언어를 알면 직접 고르세요.
 - 라이트 모드와 다크 모드, **동작 줄이기**는 macOS 설정을 따릅니다.
 - 단축키: 회의 시작 **⌘R**, 종료 **⌘.**, 새 회의 **⌘N**, 회의록 **⌘L**, 재생과 일시 정지 **⌘P**, 전문 내보내기 **⌘S**, 녹음 내보내기 **⇧⌘S**, 전문 복사 **⇧⌘C**, 설정 **⌘,**
 
@@ -106,8 +109,9 @@ UTF-8 텍스트에 시간, 화자 이름과 발언만 들어갑니다. 화면에
 ### 표시 시점과 정확도
 
 - 마이크의 소리를 16 kHz 모노로 변환합니다. 앱이 약 3초마다 최근 최대 18초를 겹쳐 분석합니다. 첫 발언은 입력 수집과 연산이 끝나면 나타납니다. Mac 성능과 부하에 따라 표시가 늦어질 수 있습니다.
-- [Cohere Transcribe 2.0 GGUF Q8_0](https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf)를 [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp/blob/v0.6.0/docs/models/cohere-v2.md)에서 한국어, 발화 그대로 기록하는 모드, 단어별 시각으로 실행합니다. Mac의 GPU를 사용하고, GPU를 쓸 수 없으면 CPU로 계속합니다.
+- [Cohere Transcribe 2.0 GGUF Q8_0](https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf)를 [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp/blob/v0.6.0/docs/models/cohere-v2.md)에서 고른 회의 언어, 발화 그대로 기록하는 모드, 단어별 시각으로 실행합니다. Mac의 GPU를 사용하고, GPU를 쓸 수 없으면 CPU로 계속합니다.
 - [pyannote Community-1](https://huggingface.co/pyannote/speaker-diarization-community-1)의 원본 가중치와 PLDA를 사용합니다. PyTorch를 설치할 필요가 없도록 NumPy와 SciPy로 CPU 추론을 구현했습니다. PyanNet으로 발화 구간을, WeSpeaker로 목소리 특징을 구하고 pyannote의 VBx로 화자를 묶습니다. 쉼 전후의 목소리 비교, 구간 결합과 실시간 화자 추적은 이 앱의 구현이며 공식 파이프라인과 결과가 다를 수 있습니다.
+- **두 언어를 섞어 쓰는 회의**에서는 가장 많이 쓰는 언어를 고르세요. 다른 지원 언어로 말한 문장은 그 언어로 적습니다. 언어가 바뀌면 모델이 한쪽을 빠뜨리는 일이 있어, 말소리는 있는데 글자가 없는 1.2초 이상의 구간을 따로 다시 분석합니다. 한 문장에 섞인 외국어 단어, 짧은 말, 빠르게 오가는 대화는 틀리기 쉽습니다. 번역은 하지 않습니다.
 - 이름, 전문 용어, 짧은 맞장구, 먼 거리의 목소리, 다른 사람과 겹쳐 말한 내용은 잘못 기록될 수 있습니다. 한 채널에 섞인 여러 목소리를 모두 분리할 수는 없습니다. 화자가 모호한 발언은 **화자 미확인**으로 표시될 수 있습니다.
 - 최근의 발언과 화자는 바뀔 수 있습니다. 회의 종료 후 전체 녹음을 조용한 지점에서 나누어 다시 분석하며 진행률을 표시합니다. 최종 전문에서 이름과 문장을 확인하세요.
 
@@ -155,7 +159,7 @@ UTF-8 텍스트에 시간, 화자 이름과 발언만 들어갑니다. 화면에
 ./scripts/package.sh
 ~~~
 
-검사는 실제 마이크를 열지 않습니다. 실제 모델로 전사하는 검사는 macOS가 네트워크 접근을 모두 차단한 상태에서 실행합니다([offline.sh](scripts/offline.sh)). 이 Mac에 있는 경우 pyannote 예제 녹음과 한국어 시스템 음성 미리듣기를 사용합니다. 시험 파일은 앱과 ZIP에 포함하지 않습니다. 패키징 단계에서 새 경로에 ZIP을 풀고 서명과 모델, Swift와 Python 통신, 실시간 결과와 UTF-8 출력을 검사합니다.
+검사는 실제 마이크를 열지 않습니다. 실제 모델로 전사하는 검사는 macOS가 네트워크 접근을 모두 차단한 상태에서 실행합니다([offline.sh](scripts/offline.sh)). 이 Mac에 있는 경우 pyannote 예제 녹음과 한국어 시스템 음성 미리듣기, macOS의 여러 언어 음성을 사용합니다. 시험 파일은 앱과 ZIP에 포함하지 않습니다. 패키징 단계에서 새 경로에 ZIP을 풀고 서명과 모델, Swift와 Python 통신, 실시간 결과와 UTF-8 출력을 검사합니다.
 
 `test.sh --fast`는 모델이 필요 없는 검사만 하며 [CI](.github/workflows/test.yml)에서도 실행합니다. `test-sandbox.sh`는 완성된 앱과 같은 권한으로 네트워크 차단, 기존 파일 보호, 키체인, 실제 전사를 확인합니다. 지원할 가장 느린 Mac에서는 `tests/soak.py`로 긴 회의의 처리 시간과 메모리를 재 보세요. 배포할 때는 ZIP과 함께 만들어지는 `.sha256` 파일을 같이 전달합니다.
 

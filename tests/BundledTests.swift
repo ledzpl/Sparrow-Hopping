@@ -73,7 +73,7 @@ enum BundledTests {
             default: break
             }
         }
-        engine.start()
+        engine.start(language: "ko")
         pump(seconds: 90) { finished }
         precondition(session.error.isEmpty, session.error)
         let names = session.meeting.rows.map { session.meeting.name($0.speaker) }
@@ -149,7 +149,7 @@ enum BundledTests {
             default: break
             }
         }
-        engine.start()
+        engine.start(language: "ko")
         pump(seconds: 150) { finished }
         precondition(failure.isEmpty, failure)
         precondition(session.phase == .finished)

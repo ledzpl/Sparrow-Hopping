@@ -136,6 +136,9 @@ enum NativeTests {
         meeting.rename("s1", "")
         precondition(meeting.name("s1") == "화자 1")
         precondition(meeting.name("unknown") == "화자 미확인")
+        precondition(SpeechLanguage.codes.count == 14 && SpeechLanguage.codes.allSatisfy { SpeechLanguage.name($0) != $0 })
+        precondition(SpeechLanguage.standard(["zh-Hant-TW", "ko-KR"]) == "zh" && SpeechLanguage.standard(["sv-SE", "ko"]) == "auto")
+        precondition(SpeechLanguage.name("ja") == "일본어" && SpeechLanguage.standard([]) == "auto")
         Language.korean = false
         precondition(meeting.name("s1") == "Speaker 1" && meeting.name("unknown") == "Unknown speaker")
         precondition(Meeting.sample.name("s1") == "Minseo" && MicError.noDevice.localizedDescription.hasPrefix("Choose"))

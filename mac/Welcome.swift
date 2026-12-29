@@ -80,7 +80,7 @@ struct Welcome: View {
 
     private var detail: String {
         switch session.phase {
-        case .live: return L("말씀하시면 몇 초 뒤에 화자별 발언이 표시됩니다.", "Korean speech appears here by speaker after a few seconds.")
+        case .live: return L("말씀하시면 몇 초 뒤에 화자별 발언이 표시됩니다.", "Speech appears here by speaker after a few seconds.")
         case .loading, .finishing: return session.status
         case .finished: return L("시스템 설정에서 마이크와 입력 음량을 확인해 주세요.", "Check the microphone and input volume in System Settings.")
         default: return L("마이크를 테이블 가운데에 놓고 참석자에게 녹음 사실을 알려 주세요.",
@@ -109,6 +109,18 @@ private struct InputChoices: View {
             .help(mic).frame(maxWidth: 294)
             Rule(vertical: true).frame(height: 32)
             Menu {
+                Picker(L("회의 언어", "Spoken language"), selection: $session.language) {
+                    Text(SpeechLanguage.name(SpeechLanguage.auto)).tag(SpeechLanguage.auto)
+                    Divider()
+                    ForEach(SpeechLanguage.codes, id: \.self) { Text(SpeechLanguage.name($0)).tag($0) }
+                }.pickerStyle(.inline).labelsHidden()
+            } label: {
+                Choice(symbol: "globe", label: L("회의 언어", "Spoken"), value: SpeechLanguage.name(session.language))
+            }.frame(width: 160)
+                .help(L("가장 많이 쓰는 언어를 고르세요. 짧은 말은 자동 감지보다 정확합니다.",
+                        "Choose the language spoken most. Short remarks come out better than with detection."))
+            Rule(vertical: true).frame(height: 32)
+            Menu {
                 Picker(L("최대 인원", "Max people"), selection: $session.limit) {
                     Text(L("자동", "Auto")).tag(0)
                     Divider()
@@ -121,7 +133,7 @@ private struct InputChoices: View {
                 .help(L("참석 인원의 상한을 아는 경우에만 바꾸세요.", "Change this only if you know the most people who will attend."))
         }
         .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain)
-        .padding(5).frame(maxWidth: 470).modifier(Surface(radius: 21, floating: true))
+        .padding(5).frame(maxWidth: 632).modifier(Surface(radius: 21, floating: true)).padding(.horizontal, 16)
     }
 
     private var mic: String {

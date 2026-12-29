@@ -56,8 +56,8 @@ struct Setup: View {
                     }
                     Rule().padding(.leading, 52)
                     section("cpu", L("내장 모델", "Built-in Models")) {
-                        Text(L("한국어 음성 인식에 Cohere Transcribe 2.0을, 화자 구분에 pyannote Community-1을 사용합니다.",
-                               "Cohere Transcribe 2.0 transcribes Korean speech and pyannote Community-1 distinguishes speakers."))
+                        Text(L("14개 언어의 음성 인식에 Cohere Transcribe 2.0을, 화자 구분에 pyannote Community-1을 사용합니다.",
+                               "Cohere Transcribe 2.0 transcribes speech in 14 languages and pyannote Community-1 distinguishes speakers."))
                         status
                     } control: {
                         if busy {

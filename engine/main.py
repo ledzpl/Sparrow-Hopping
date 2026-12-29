@@ -16,6 +16,7 @@ def main():
     parser.add_argument("mode", choices=("check", "live"))
     parser.add_argument("directory", type=Path)
     parser.add_argument("--max-speakers", type=int, default=0, choices=range(17))
+    parser.add_argument("--language", default="auto")
     args = parser.parse_args()
 
     # A crash in native code leaves the line it happened on in the local log.
@@ -32,7 +33,7 @@ def main():
 
     from engine.assets import ModelError, say, trace, validate
     try:
-        from engine.models import LocalModels
+        from engine.models import LANGUAGES, LocalModels
         from engine.worker import record
         if args.mode == "check":
             emit("status", message=say("내장 파일을 원본과 대조하고 있습니다.",
@@ -41,10 +42,11 @@ def main():
         else:
             emit("status", message=say("Cohere와 pyannote를 불러오고 있습니다.",
                                        "Loading Cohere and pyannote."))
-        with LocalModels(args.directory, args.max_speakers) as models:
+        with LocalModels(args.directory, args.max_speakers,
+                         args.language if args.language in LANGUAGES else None) as models:
             if args.mode == "check":
-                emit("status", message=say("한국어 전사와 화자 구분을 시험하고 있습니다.",
-                                           "Testing Korean transcription and speaker separation."))
+                emit("status", message=say("음성 인식과 화자 구분을 시험하고 있습니다.",
+                                           "Testing speech recognition and speaker separation."))
                 models.verify()
                 emit("checked")
             else:

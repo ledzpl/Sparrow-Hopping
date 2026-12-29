@@ -50,4 +50,10 @@ enum Migration {
             if let value = old?.object(forKey: key) { new.set(value, forKey: key) }
         }
     }
+
+    /// Version 0.9 only heard Korean, so its meetings go on in Korean.
+    static func keepKorean(copied: Int, in store: UserDefaults = .standard) {
+        guard copied > 0, store.object(forKey: SpeechLanguage.key) == nil else { return }
+        store.set("ko", forKey: SpeechLanguage.key)
+    }
 }

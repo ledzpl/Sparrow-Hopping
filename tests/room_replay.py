@@ -52,7 +52,7 @@ def replay(child, pcm, start):
 
 def check(temp):
     pcm = fixture(temp)
-    cmd = [sys.executable, "-IBu", str(ROOT / "engine/main.py"), "live", str(ROOT / "models")]
+    cmd = [sys.executable, "-IBu", str(ROOT / "engine/main.py"), "live", str(ROOT / "models"), "--language", "ko"]
     env = {"TMPDIR": str(temp), "HOME": str(temp), "PATH": "/usr/bin:/bin"}
     with subprocess.Popen(cmd, cwd=temp, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL) as child:

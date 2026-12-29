@@ -273,7 +273,7 @@ def _align_overlapping_sentences(words: list[Word]) -> None:
             continue
         edges = range(left + 1, i + 1)
         changes = [j for j in edges if words[j].speaker != words[j - 1].speaker]
-        stops = [j for j in edges if words[j - 1].text.endswith((".", "?", "!", "…", "。", "？", "！"))]
+        stops = [j for j in edges if words[j - 1].text.endswith((".", "?", "!", "…", "。", "？", "！", "؟"))]
         if len(changes) != 1 or len(stops) != 1:
             continue
         split, stop = changes[0], stops[0]
@@ -281,6 +281,34 @@ def _align_overlapping_sentences(words: list[Word]) -> None:
             continue
         for j in range(min(split, stop), max(split, stop)):
             words[j] = replace(words[j], speaker=a if j < stop else b)
+
+
+def unheard(words: list[Word], turns: list[Turn], shortest: int = 1200) -> list[tuple[int, int]]:
+    """Stretches where someone speaks and no word was written.
+
+    When the language changes, the model often keeps one language and leaves
+    out the other. A stretch it hears on its own comes out right.
+    """
+    speech: list[list[int]] = []
+    for turn in sorted(turns, key=lambda t: t.start):
+        if speech and turn.start - speech[-1][1] < 300:
+            speech[-1][1] = max(speech[-1][1], turn.end)
+        else:
+            speech.append([turn.start, turn.end])
+    spans = sorted((w.start, w.end) for w in words)
+    holes, i = [], 0
+    for start, end in speech:
+        while i < len(spans) and spans[i][1] <= start:
+            i += 1
+        at, k = start, i
+        while k < len(spans) and spans[k][0] < end:
+            if spans[k][0] - at >= shortest:
+                holes.append((at, spans[k][0]))
+            at = max(at, spans[k][1])
+            k += 1
+        if end - at >= shortest:
+            holes.append((at, end))
+    return holes
 
 
 def splice(old: list[Word], fresh: list[Word], cut: int) -> list[Word]:
@@ -319,6 +347,18 @@ def splice(old: list[Word], fresh: list[Word], cut: int) -> list[Word]:
     return [w for w in old if w.middle < cut] + [w for w in fresh if w.middle >= cut]
 
 
+def _spaced(left: str, right: str) -> bool:
+    """Chinese and Japanese are written without spaces, also next to Latin letters."""
+    if re.match(r"[,.:!?…%)\]。，、？！：；）」』؟،؛]", right):
+        return False
+    def dense(c):
+        return "\u3000" <= c <= "\u30ff" or "\u3400" <= c <= "\u9fff" or "\uff00" <= c <= "\uffef"
+    def hangul(c):
+        return "\uac00" <= c <= "\ud7a3"
+    a, b = left[-1:], right[:1]
+    return not (dense(a) and not hangul(b) or dense(b) and not hangul(a))
+
+
 def rows(words: list[Word], pending_from: int | None = None) -> list[dict]:
     grouped = []
     for word in words:
@@ -326,12 +366,12 @@ def rows(words: list[Word], pending_from: int | None = None) -> list[dict]:
         if (item is None or item["speaker"] != word.speaker
                 or word.start - item["end"] >= 1200
                 or word.end - item["start"] > 16000
-                or (word.start - item["start"] > 3800 and item["text"].endswith((".", "?", "!", "…")))):
+                or (word.start - item["start"] > 3800 and item["text"].endswith((".", "?", "!", "…", "。", "？", "！", "؟")))):
             grouped.append(dict(start=word.start, end=word.end, speaker=word.speaker,
                                 text=word.text.strip(), overlap=word.overlap))
         else:
-            sep = "" if re.match(r"^[,.:!?…%)\]。，？！]", word.text.strip()) else " "
-            item["text"] += sep + word.text.strip()
+            text = word.text.strip()
+            item["text"] += (" " if _spaced(item["text"], text) else "") + text
             item["end"] = max(item["end"], word.end)
             item["overlap"] |= word.overlap
     for item in grouped:

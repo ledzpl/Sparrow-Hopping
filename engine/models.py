@@ -5,10 +5,22 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from pathlib import Path
 
-from .alignment import Window, Word
+from .alignment import Window, Word, unheard
 from .assets import ASR_FILE, SPEAKER_DIR, ModelError, say, trace, validate
 
 RATE = 16000
+# What the bundled Cohere model was trained on. None lets it decide by itself.
+LANGUAGES = ("ko", "en", "ja", "zh", "fr", "de", "it", "es", "pt", "el", "nl", "pl", "vi", "ar")
+
+
+def unspaced(text: str) -> str | None:
+    """The language of text written without spaces, which is Chinese or Japanese."""
+    letters = [c for c in text if c.isalpha()]
+    kana = sum("\u3040" <= c <= "\u30ff" for c in letters)
+    han = sum("\u3400" <= c <= "\u9fff" for c in letters)
+    if 2 * (kana + han) <= len(letters):
+        return None
+    return "ja" if kana else "zh"
 
 
 def read_asr(output, offset: int, length: int) -> list[Word]:
@@ -44,7 +56,7 @@ def quiet_cuts(pcm, target: int = 28 * RATE, reach: int = 5 * RATE) -> list[int]
 
 
 class LocalModels:
-    def __init__(self, directory: Path, limit: int = 0, language: str = "ko"):
+    def __init__(self, directory: Path, limit: int = 0, language: str | None = None):
         self.directory = directory
         self.limit = limit
         self.language = language
@@ -122,13 +134,19 @@ class LocalModels:
         try:
             self._transcribe(pcm[:3 * RATE], 0)
         except Exception as exc:
-            raise ModelError(say("Cohere의 한국어 단어 시각 계산에 실패했습니다. 다른 앱을 닫고 다시 시도해 주세요.",
-                                 "Cohere could not time the Korean words. Close other apps and try again.")) from exc
+            raise ModelError(say("Cohere의 단어 시각 계산에 실패했습니다. 다른 앱을 닫고 다시 시도해 주세요.",
+                                 "Cohere could not time the words. Close other apps and try again.")) from exc
+
+    def _hear(self, pcm, language):
+        return self.session.run(pcm, language=language, timestamps="word", transcript_style="verbatim")
 
     def _transcribe(self, pcm, offset):
         try:
-            output = self.session.run(pcm, language=self.language, timestamps="word",
-                                      transcript_style="verbatim")
+            output = self._hear(pcm, self.language)
+            # Without a language the model times a whole Chinese or Japanese
+            # sentence as one word, too coarse to tell speakers apart.
+            if not self.language and (found := unspaced(output.text)):
+                output = self._hear(pcm, found)
         except self.truncated as exc:
             # Retry a shorter piece instead of accepting a truncated meeting.
             # Below that, keep what was heard. One odd sound must not cost
@@ -158,6 +176,21 @@ class LocalModels:
                 progress(offset + b // 16)
         return words
 
+    def _fill(self, pcm, offset, words, turns):
+        """Listen again to speech that was left out, usually in another language."""
+        tried = set()
+        for _ in range(3):
+            holes = [h for h in unheard(words, turns) if h not in tried]
+            if not holes:
+                break
+            tried.update(holes)
+            for a, b in holes:
+                first, last = max(0, a - offset - 100), b - offset + 100
+                found = self._transcribe(pcm[first * 16:last * 16], offset + first)
+                words = words + [w for w in found if a <= w.middle < b]
+            words.sort(key=lambda w: w.start)
+        return words
+
     def run(self, stream, start: int, end: int, final: bool = False, progress=None):
         count = end - start
         if count < RATE // 10:
@@ -176,6 +209,7 @@ class LocalModels:
                      else self._transcribe(pcm, offset))
         finally:
             turns, overlaps, vectors = future.result()
+        words = self._fill(pcm, offset, words, turns)
         # A speaker miss is not a reason to drop recognized text. The aligner
         # retains it under "unknown" instead of guessing a participant.
         return Window(words, turns, overlaps, vectors)

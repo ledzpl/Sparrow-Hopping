@@ -42,8 +42,8 @@ struct LocalOnly: View {
                 Image(systemName: expanded ? "lock.shield.fill" : "lock.fill")
                     .font(.system(size: expanded ? 14 : 11, weight: .semibold)).accessibilityHidden(true)
                 if expanded {
-                    Text(L("이 Mac에서 한국어 음성을 오프라인으로 처리하고 기록을 암호화합니다.",
-                           "Korean speech stays offline on this Mac. Saved meetings are encrypted."))
+                    Text(L("이 Mac에서 음성을 오프라인으로 처리하고 기록을 암호화합니다.",
+                           "Speech stays offline on this Mac. Saved meetings are encrypted."))
                     Image(systemName: "info.circle").accessibilityHidden(true)
                 } else if !iconOnly {
                     Text(L("오프라인 · 암호화", "Offline · Encrypted"))
