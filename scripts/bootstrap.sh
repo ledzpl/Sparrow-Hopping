@@ -4,6 +4,9 @@
 # or copy models that are already on this Mac with  --models-from FOLDER
 set -euo pipefail
 cd "$(dirname "$0")/.."
+if [ -z "${HF_TOKEN:-}" ]; then
+    echo "HF_TOKEN이 설정되지 않았습니다. pyannote 모델을 새로 내려받을 때만 HF_TOKEN이 필요합니다." >&2
+fi
 command -v uv >/dev/null || { echo "uv가 필요합니다.  https://docs.astral.sh/uv" >&2; exit 1; }
 uv python install 3.13.18
 uv venv --quiet --allow-existing --managed-python --python 3.13.18 .runtime/venv

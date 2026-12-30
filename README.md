@@ -183,7 +183,9 @@ UTF-8 텍스트에 시간, 화자 이름과 발언만 들어갑니다. 화면에
 
 ### 개발 및 검사
 
-사용자가 앱을 열 때는 빌드 과정이 필요 없습니다. 소스에서 빌드하려면 macOS Swift SDK와 [uv](https://docs.astral.sh/uv)가 필요합니다. `bootstrap.sh`가 고정된 CPython 3.13, [해시로 고정한 패키지](engine/requirements.lock), [고정한 모델 원본](engine/assets.py)을 `.runtime`에 준비하고 SHA-256을 검사합니다. pyannote 모델은 Hugging Face에서 약관에 동의한 계정의 `HF_TOKEN`이 필요하며, 이미 받은 모델은 `--models-from 폴더`로 가져옵니다. HANJARI_PYTHON과 HANJARI_MODELS로 다른 경로를 지정할 수 있습니다. `SPARROW_IDENTITY`에 인증서 이름을 넣으면 앱과 그 안의 모든 프로그램을 그 인증서로 서명합니다.
+사용자가 앱을 열 때는 빌드 과정이 필요 없습니다. 소스에서 빌드하려면 macOS Swift SDK와 [uv](https://docs.astral.sh/uv)가 필요합니다. `bootstrap.sh`가 고정된 CPython 3.13, [해시로 고정한 패키지](engine/requirements.lock), [고정한 모델 원본](engine/assets.py)을 `.runtime`에 준비하고 SHA-256을 검사합니다. HANJARI_PYTHON과 HANJARI_MODELS로 다른 경로를 지정할 수 있습니다. `SPARROW_IDENTITY`에 인증서 이름을 넣으면 앱과 그 안의 모든 프로그램을 그 인증서로 서명합니다.
+
+pyannote 모델을 새로 내려받을 때는 [모델 페이지](https://huggingface.co/pyannote/speaker-diarization-community-1)에서 약관에 동의하고 해당 계정의 읽기 토큰을 `HF_TOKEN` 환경 변수로 설정하세요. `.runtime/models`에 검증된 모델이 있거나 `--models-from`으로 가져오면 토큰 없이 진행할 수 있습니다. 예를 들어 응용 프로그램 폴더에 앱이 설치되어 있다면 아래 첫 명령 대신 `./scripts/bootstrap.sh --models-from "/Applications/Sparrow Hopping.app/Contents/Resources/models"`를 실행하세요.
 
 ~~~sh
 ./scripts/bootstrap.sh

@@ -17,7 +17,7 @@ swift_test() {  # name, sources and arguments of the finished program
     swiftc "${flags[@]}" "${core[@]}" tests/Sample.swift "tests/$2.swift" -o ".build/$1"
     ".build/$1" "${@:3}"
 }
-python_light() { "$python" -B -m unittest tests.test_alignment tests.test_worker; }
+python_light() { "$python" -B -m unittest tests.test_alignment tests.test_worker tests.test_fetch_models; }
 python_models() { "$python" -B -m unittest tests.test_models; }
 interface() { ./scripts/test-interface.sh; }
 native() { swift_test native-tests NativeTests; }
