@@ -372,8 +372,10 @@ final class Session: ObservableObject {
         keep(audio: false)
         let id = meetingID
         let complete = { [weak self] in
-            // The sound is safe too, before the long final pass.
+            // The sound is safe too, before the long final pass. Making one file of a
+            // long meeting takes a while, so its last seconds go to disk before that.
             guard let self, self.meetingID == id, self.phase != .live else { return }
+            self.keepParts(ending: true)
             self.keep(audio: true)
         }
         if let mic { mic.stop(complete) } else {
@@ -441,6 +443,9 @@ final class Session: ObservableObject {
                     if sound != nil { self.audioKept = false }
                     self.keeping = .failed
                     self.error = Self.describe(problem)
+                    if case Library.Failure.keyMissing = problem {
+                        self.error += " " + L("백업이 없다면 열 수 없는 회의록과 저장된 목소리를 모두 삭제해야 새 회의를 저장할 수 있습니다.", "Without a backup, new meetings can be saved only after you delete every meeting that can't be opened and all saved voices.")
+                    }
                 }
             }
         }
@@ -475,6 +480,8 @@ final class Session: ObservableObject {
         KeyStore.shared.retry()
         listing = true
         library.queue.async { [weak self] in
+            // Also what could not be recovered at launch, such as without the key.
+            let recovery = Self.recover(library)
             let result = Result { try library.list() }
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -483,6 +490,11 @@ final class Session: ObservableObject {
                 case .success(let list):
                     self.entries = list
                     self.kept = list.count
+                    switch recovery {
+                    case .success(let count): if count > 0 { self.recovered = Self.recovered(count) }
+                    case .failure(let problem):
+                        if self.phase == .library && self.error.isEmpty { self.error = Self.unrecovered(problem) }
+                    }
                 case .failure(let problem):
                     self.entries = []
                     if self.phase == .library { self.error = Self.describe(problem) }
@@ -739,12 +751,14 @@ final class Session: ObservableObject {
     // MARK: Safe while recording
 
     /// Every 30 seconds of sound is encrypted at once, so a crash or a power cut
-    /// costs at most the last piece.
-    func keepParts() {
-        guard let library, let recording, phase == .live else { return }
-        let size = Library.partLength
+    /// costs at most the last piece. With the microphone off, `ending` makes a
+    /// shorter piece of what is left.
+    func keepParts(ending: Bool = false) {
+        guard let library, let recording, phase == .live || ending && !audioKept else { return }
+        let size = Library.partLength, samples = recording.samples
         let id = meetingID, first = savedParts
-        while recording.samples >= (savedParts + 1) * size { savedParts += 1 }
+        while samples >= (savedParts + 1) * size { savedParts += 1 }
+        if ending && samples > savedParts * size { savedParts += 1 }
         guard savedParts > first else { return }
         lowSpace = Self.freeSpace < 1_000_000_000
         if first == 0 && keeping == .none { keep(audio: false) }
@@ -754,7 +768,7 @@ final class Session: ObservableObject {
             library.queue.async { [weak self] in
                 var kept = false
                 do {
-                    guard let raw = recording.raw(at: index * size, count: size) else { throw CocoaError(.fileReadCorruptFile) }
+                    guard let raw = recording.raw(at: index * size, count: min(size, samples - index * size)) else { throw CocoaError(.fileReadCorruptFile) }
                     try library.savePart(raw, id, index)
                     kept = true
                 } catch {
@@ -784,13 +798,10 @@ final class Session: ObservableObject {
                     problem = L("이전 버전의 회의록을 모두 가져오지 못했습니다. 저장 공간을 확인하고 앱을 다시 열어 주세요. 원본은 그대로 있습니다.", "Couldn't copy all meetings of the earlier version. Check free space and open the app again. The originals are unchanged.")
                 }
             }
-            do {
-                let count = try library.recover()
-                if count > 0 {
-                    Diagnostics.shared.note("recovered \(count) meetings")
-                    message = L("갑자기 끝난 회의 \(count)개의 녹음을 복구했습니다. 회의록에서 확인하세요.", "Recovered the recording of \(count) meetings that ended unexpectedly. See Meetings.")
-                }
-            } catch { Diagnostics.shared.note("recovery failed: \(Diagnostics.reason(error))") }
+            switch Self.recover(library) {
+            case .success(let count): if count > 0 { message = Self.recovered(count) }
+            case .failure(let failure): problem += (problem.isEmpty ? "" : " ") + Self.unrecovered(failure)
+            }
         }
         let count = library.count
         DispatchQueue.main.async {
@@ -801,6 +812,27 @@ final class Session: ObservableObject {
                 self.recovered = message
             }
         }
+    }
+
+    /// On the library's queue.
+    private static func recover(_ library: Library) -> Result<Int, Error> {
+        let result = Result { try library.recover() }
+        switch result {
+        case .success(let count): if count > 0 { Diagnostics.shared.note("recovered \(count) meetings") }
+        case .failure(let problem): Diagnostics.shared.note("recovery failed: \(Diagnostics.reason(problem))")
+        }
+        return result
+    }
+
+    private static func recovered(_ count: Int) -> String {
+        L("갑자기 끝난 회의 \(count)개의 녹음을 복구했습니다. 회의록에서 확인하세요.", "Recovered the recording of \(count) meetings that ended unexpectedly. See Meetings.")
+    }
+
+    /// Without this, a meeting that still has its sound would look like text only.
+    private static func unrecovered(_ problem: Error) -> String {
+        L("갑자기 끝난 회의의 녹음을 아직 복구하지 못했습니다.", "The recording of a meeting that ended unexpectedly couldn't be recovered yet.")
+            + " " + describe(problem) + " "
+            + L("녹음은 그대로 있으며 회의록을 열면 다시 시도합니다.", "The recording is still there. Opening Meetings tries again.")
     }
 
     func rename(_ speaker: String, to name: String, remember: Bool = true) {
@@ -1094,9 +1126,18 @@ final class Session: ObservableObject {
         engine = nil
     }
 
-    /// Let a small text update reach the disk before the app goes away.
+    /// Let the last changes reach the disk before the app goes away. In the middle of
+    /// a meeting, that includes the sound since the last piece.
     func finishKeeping() {
-        guard let library, keeping == .saving else { return }
+        guard let library else { return }
+        let live = phase == .live
+        if live {
+            mic?.stopAndWait()
+            mic = nil
+            keep(audio: false)
+            keepParts(ending: true)
+        }
+        guard live || keeping == .saving else { return }
         let done = DispatchSemaphore(value: 0)
         library.queue.async { done.signal() }
         _ = done.wait(timeout: .now() + 3)

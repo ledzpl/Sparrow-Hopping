@@ -33,6 +33,8 @@ final class Library {
         let hasAudio: Bool
         /// Written by a later version of the app. Not damaged.
         var newer = false
+        /// There is sound, still in pieces that `recover` could not put together yet.
+        var waiting = false
     }
 
     enum Failure: Error { case keyRefused, keyMissing, unreadable }
@@ -104,14 +106,19 @@ final class Library {
             .filter { $0.hasPrefix(id.uuidString + ".part-") }.map { String($0.dropFirst(37)) }.sorted()
     }
 
+    /// Meetings with pieces, listed at once instead of one by one.
+    private var inPieces: Set<UUID> {
+        Set(((try? files.contentsOfDirectory(atPath: folder.path)) ?? [])
+            .filter { $0.contains(".part-") }.compactMap { UUID(uuidString: String($0.prefix(36))) })
+    }
+
     /// Put together the sound of meetings that ended with a crash or a power
     /// cut. An unanswered keychain question can delay this until a new meeting
-    /// is being recorded. That one is left alone.
+    /// is being recorded. That one is left alone. Whatever fails stays in pieces for
+    /// the next call.
     func recover() throws -> Int {
-        let names = (try? files.contentsOfDirectory(atPath: folder.path)) ?? []
-        let left = Set(names.filter { $0.contains(".part-") }.compactMap { UUID(uuidString: String($0.prefix(36))) })
         var recovered = 0
-        for id in left where !recording.contains(id) {
+        for id in inPieces where !recording.contains(id) {
             let parts = parts(id)
             if hasAudio(id) {
                 for part in parts { try? files.removeItem(at: file(id, part)) }
@@ -132,8 +139,9 @@ final class Library {
                     readable = true
                 }
             }
+            guard !sound.incomplete else { throw CocoaError(.fileWriteOutOfSpace) }
             // Pieces made with another key stay where they are.
-            guard readable, !sound.incomplete else { continue }
+            guard readable else { continue }
             let began = (try? files.attributesOfItem(atPath: file(id, parts[0]).path)[.creationDate] as? Date) ?? Date()
             var record = (try? JSONDecoder().decode(Record.self, from: read(id, "meeting")))
                 ?? Record(id: id, started: began.addingTimeInterval(-30), length: 0, meeting: Meeting())
@@ -160,11 +168,13 @@ final class Library {
         let ids = ids
         guard !ids.isEmpty else { return [] }
         _ = try findKey(false)
+        let inPieces = inPieces
         return ids.map { id in
             struct Version: Decodable { var version: Int? }
-            guard let data = try? read(id, "meeting") else { return Entry(id: id, record: nil, hasAudio: hasAudio(id)) }
+            let hasAudio = hasAudio(id), waiting = !hasAudio && inPieces.contains(id)
+            guard let data = try? read(id, "meeting") else { return Entry(id: id, record: nil, hasAudio: hasAudio, waiting: waiting) }
             let newer = ((try? JSONDecoder().decode(Version.self, from: data))?.version ?? 1) > Record.current
-            return Entry(id: id, record: newer ? nil : try? JSONDecoder().decode(Record.self, from: data), hasAudio: hasAudio(id), newer: newer)
+            return Entry(id: id, record: newer ? nil : try? JSONDecoder().decode(Record.self, from: data), hasAudio: hasAudio, newer: newer, waiting: waiting)
         }.sorted { ($0.record?.started ?? .distantPast) > ($1.record?.started ?? .distantPast) }
     }
 
@@ -182,12 +192,15 @@ typealias KeySource = (Bool) throws -> SymmetricKey?
 /// refusal it is not asked again until the user retries, or every automatic save
 /// would bring the question back in the middle of a meeting.
 final class KeyStore {
-    static let shared = KeyStore(mayCreate: {
-        // A new key next to files made with a lost one would hide that the
-        // lost key can still be restored from a backup.
-        let voices = (try? FileHandle(forReadingFrom: VoiceBook.standardFile))?.readData(ofLength: 1)
-        return Library().count == 0 && (voices?.isEmpty ?? true || voices == Data("{".utf8))
-    })
+    static let shared = KeyStore(mayCreate: { nothingSealed(in: Library.standardFolder, VoiceBook.standardFile) })
+
+    /// A new key next to files made with a lost one would hide that the lost key can
+    /// still be restored from a backup. Without a backup, the user deletes those files.
+    static func nothingSealed(in meetings: URL, _ voices: URL) -> Bool {
+        let first = (try? FileHandle(forReadingFrom: voices))?.readData(ofLength: 1)
+        return Library(folder: meetings, key: { _ in nil }).count == 0 && (first?.isEmpty ?? true || first == Data("{".utf8))
+    }
+
     private let lock = NSLock()
     private var known: SymmetricKey?
     private var refused = false

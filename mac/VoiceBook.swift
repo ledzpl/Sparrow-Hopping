@@ -163,7 +163,16 @@ struct VoiceBook {
 
     mutating func removeAll() {
         guard !locked else { return }
-        damaged = false
+        if damaged, let file {
+            // Start over without a file. One made with a lost key cannot be replaced: as
+            // long as it is there, no new key is made. See `KeyStore.nothingSealed`.
+            try? FileManager.default.removeItem(at: file)
+            saveFailed = FileManager.default.fileExists(atPath: file.path)
+            guard !saveFailed else { return }
+            damaged = false
+            contents = Contents()
+            return
+        }
         contents.people = []
         save()
     }

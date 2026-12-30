@@ -309,6 +309,7 @@ private final class SnapshotWindow: MeetingWindow {
         try snapshot(MainView(session: archive), "library-split", split)
         try snapshot(MainView(session: archive), "library-dark-split", split, dark: true)
         try Data("damaged".utf8).write(to: folder.appendingPathComponent("\(UUID().uuidString).meeting"))
+        try library.savePart(Data("piece".utf8), archive.entries[2].id, 0)  // Not recovered yet.
         archive.showLibrary()
         settle()
         try snapshot(MainView(session: archive), "library-damaged", standard)

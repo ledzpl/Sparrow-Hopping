@@ -503,6 +503,173 @@ enum SessionTests {
         print("Crash recovery, later versions, copy of 0.9, export of everything and key backup OK")
     }
 
+    /// The key is gone and nobody made a backup. Deleting what it sealed starts over, in either order.
+    static func lostKey(_ folder: URL) throws {
+        let files = FileManager.default
+        defer { try? files.removeItem(at: folder) }
+        for voicesFirst in [true, false] {
+            let home = folder.appendingPathComponent("\(voicesFirst)")
+            let meetings = home.appendingPathComponent("Meetings"), voices = home.appendingPathComponent("voices.json")
+            var keychain: SymmetricKey?
+            func store() -> KeyStore {
+                KeyStore(mayCreate: { KeyStore.nothingSealed(in: meetings, voices) }) { create in
+                    if keychain == nil && create { keychain = SymmetricKey(size: .bits256) }
+                    return keychain
+                }
+            }
+            let before = store()
+            var book = VoiceBook(file: voices, key: before.key)
+            book.setEnabled(true)
+            book.remember("김민서", key: "a", voice: voice(1, 0, 0))
+            try Library(folder: meetings, key: before.key).save(Record(id: UUID(), started: Date(), length: 1000, meeting: .sample))
+            precondition(!book.saveFailed && keychain != nil)
+
+            keychain = nil
+            let after = store(), library = Library(folder: meetings, key: after.key)
+            book = VoiceBook(file: voices, key: after.key)
+            func saves() -> Bool { (try? library.save(Record(id: UUID(), started: Date(), length: 1000, meeting: .sample))) != nil }
+            func deleteVoices() {
+                book.removeAll()
+                precondition(!book.damaged && !book.saveFailed && !files.fileExists(atPath: voices.path))
+            }
+            func deleteMeetings() throws {
+                for entry in try library.list() {
+                    precondition(entry.record == nil)
+                    try library.delete(entry.id)
+                }
+            }
+            precondition(book.damaged && !saves() && keychain == nil, "A lost key must not be replaced unasked")
+            if voicesFirst { deleteVoices() } else { try deleteMeetings() }
+            precondition(!saves() && keychain == nil, "The rest could still be restored from a backup")
+            if voicesFirst { try deleteMeetings() } else { deleteVoices() }
+            precondition(saves() && keychain != nil && (try! library.list()).allSatisfy { $0.record != nil })
+            book.setEnabled(true)
+            book.remember("이준호", key: "b", voice: voice(0, 1, 0))
+            precondition(!book.saveFailed && VoiceBook(file: voices, key: after.key).people.map(\.name) == ["이준호"])
+        }
+        // A file that cannot be deleted is not reported as gone.
+        let home = folder.appendingPathComponent("fixed"), voices = home.appendingPathComponent("voices.json")
+        try files.createDirectory(at: home, withIntermediateDirectories: true)
+        try Data("broken".utf8).write(to: voices)
+        try files.setAttributes([.posixPermissions: 0o500], ofItemAtPath: home.path)
+        defer { try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: home.path) }
+        var stuck = VoiceBook(file: voices)
+        stuck.removeAll()
+        precondition(stuck.damaged && stuck.saveFailed)
+        print("Lost key without a backup: never replaced unasked, new meetings and voices after deleting the old ones OK")
+    }
+
+    /// A recovery that fails is shown and tried again. Until then the meeting does not look like text only.
+    @MainActor static func lateRecovery(_ folder: URL) throws {
+        let files = FileManager.default
+        defer { try? files.removeItem(at: folder) }
+        let key = SymmetricKey(size: .bits256), id = UUID()
+        let raw = Recording()!
+        raw.append((0..<Library.partLength).map { Float(0.3 * sin(Double($0) * 0.1)) }.withUnsafeBytes { Data($0) })
+        let piece = raw.raw(at: 0, count: Library.partLength)!
+        let before = Library(folder: folder) { _ in key }
+        try before.save(Record(id: id, started: Date(), length: 30000, meeting: .sample))
+        try before.savePart(piece, id, 0)
+
+        // The app opens again after a crash, and the keychain question is declined.
+        var answer = Result<SymmetricKey?, Error>.failure(Library.Failure.keyRefused)
+        let library = Library(folder: folder) { _ in try answer.get() }
+        let s = Session(Runtime(home: folder), library: library)
+        s.phase = .idle
+        s.loadVoices { s.prepareLibrary(from: nil, to: folder); return .waiting }
+        wait("the failed recovery is shown") { !s.error.isEmpty }
+        precondition(s.error.contains("녹음을 아직 복구하지 못했습니다") && s.error.contains("키체인 접근을 허용") && s.recovered.isEmpty)
+        func open() {
+            s.phase = .idle
+            s.showLibrary()
+            wait("listed") { !s.listing }
+        }
+        answer = .success(nil)
+        open()
+        precondition(s.entries.count == 1 && s.entries[0].waiting && !s.entries[0].hasAudio && s.error.contains("백업한 키를 복원"))
+        // With the key, opening the library is enough. The app does not have to start again.
+        answer = .success(key)
+        open()
+        precondition(s.error.isEmpty && !s.recovered.isEmpty && s.entries[0].hasAudio && !s.entries[0].waiting && s.entries[0].record?.meeting == .sample)
+        precondition(abs(try! AVAudioPlayer(data: library.audio(id)).duration - 30) < 0.3)
+        open()
+        precondition(s.recovered.isEmpty && s.error.isEmpty, "Nothing is left to recover")
+
+        // Pieces that cannot be read stay on disk, and the list says so.
+        let other = UUID(), part = folder.appendingPathComponent("\(other.uuidString).part-00000")
+        try before.save(Record(id: other, started: Date(timeIntervalSinceNow: 60), length: 30000, meeting: .sample))
+        try Data("broken".utf8).write(to: part)
+        open()
+        precondition(s.entries.map(\.waiting) == [true, false] && s.entries[0].record != nil && files.fileExists(atPath: part.path))
+
+        // No room to put the sound together. That is an error as well, not a meeting to skip.
+        try before.savePart(piece, other, 0)
+        signal(SIGXFSZ, SIG_IGN)
+        var normal = rlimit()
+        getrlimit(RLIMIT_FSIZE, &normal)
+        var full = normal
+        full.rlim_cur = 100_000
+        setrlimit(RLIMIT_FSIZE, &full)
+        let result = Result { try library.recover() }
+        setrlimit(RLIMIT_FSIZE, &normal)
+        if case .success(let count) = result { preconditionFailure("Recovered \(count) without any space") }
+        precondition(try! !library.hasAudio(other) && library.recover() == 1 && library.hasAudio(other))
+        print("Failed recovery: shown, tried again with the key, unreadable pieces and a full disk OK")
+    }
+
+    /// Quitting during a meeting or right after it keeps the sound and the text up to that moment.
+    @MainActor static func quitting(_ folder: URL) throws {
+        let files = FileManager.default
+        defer { try? files.removeItem(at: folder) }
+        let key = SymmetricKey(size: .bits256)
+        let second = (0..<16000).map { Float(0.3 * sin(Double($0) * 0.1)) }.withUnsafeBytes { Data($0) }
+        func record(_ seconds: Int, in library: Library) -> Session {
+            let s = Session(Runtime(home: folder), library: library), sound = Recording()!
+            s.phase = .live
+            s.keep(sound, since: Date())
+            for _ in 0..<seconds { sound.append(second); s.keepParts() }
+            // The second text comes too soon after the first to be saved on its own.
+            for text in ["처음", "마지막"] {
+                s.receive(Report(event: "transcript", rows: [Speech(start: 0, end: 900, speaker: "s1", text: text)], through: 900))
+            }
+            return s
+        }
+        func reopened(_ place: URL, _ seconds: Int) {
+            let next = Library(folder: place) { _ in key }
+            precondition(try! next.recover() == 1, "Nothing to recover after \(seconds) s")
+            let kept = try! next.list()[0].record!, length = try! AVAudioPlayer(data: next.audio(kept.id)).duration
+            precondition(kept.length == seconds * 1000 && abs(length - Double(seconds)) < 0.3, "\(kept.length) ms and \(length) s of \(seconds) s")
+            precondition(kept.meeting.rows.map(\.text) == ["마지막"])
+        }
+        for seconds in [12, 59, 60] {
+            let place = folder.appendingPathComponent("live-\(seconds)")
+            let s = record(seconds, in: Library(folder: place) { _ in key })
+            s.finishKeeping()
+            s.shutdown()
+            reopened(place, seconds)
+        }
+        // The meeting has ended, and the app is gone before its sound is one file.
+        let place = folder.appendingPathComponent("ended")
+        func pieces() -> Int { ((try? files.contentsOfDirectory(atPath: place.path)) ?? []).filter { $0.contains(".part-") }.count }
+        let library = Library(folder: place) { _ in
+            if pieces() == 2 { throw Library.Failure.keyRefused }
+            return key
+        }
+        let s = record(59, in: library)
+        s.stop()
+        library.queue.sync {}
+        precondition(pieces() == 2, "The last \(59 - 30) s must not wait for the whole sound")
+        reopened(place, 59)
+
+        // Once the microphone says it has stopped, nothing it heard is still on its way.
+        for _ in 0..<50 {
+            let sound = Recording()!
+            Microphone(recording: sound, onMeter: { _, _, _ in }, onChange: { _, _ in }, onError: { _ in }).stopAndWait()
+            precondition(sound.wait(past: 0, timeout: 0).ended)
+        }
+        print("Quitting during a meeting and right after it: sound and text up to that moment OK")
+    }
+
     /// Real child processes that crash, hang or fail while recording goes on.
     @MainActor static func engineRecovery(_ home: URL) throws {
         guard let resources = ProcessInfo.processInfo.environment["HANJARI_RESOURCES"] else { return print("Skipped engine recovery, no Python") }
@@ -679,6 +846,9 @@ enum SessionTests {
         try recordingAndEarlyFinish(runtime, scratch.appendingPathComponent("sound"))
         try sealedVoices(scratch.appendingPathComponent("sealed"))
         try storage(scratch.appendingPathComponent("storage"))
+        try lostKey(scratch.appendingPathComponent("lost"))
+        try lateRecovery(scratch.appendingPathComponent("late"))
+        try quitting(scratch.appendingPathComponent("quit"))
         try engineRecovery(scratch.appendingPathComponent("recovery"))
         try speakerNumbers(runtime, scratch.appendingPathComponent("numbers"))
         try meetingLibrary(runtime, scratch.appendingPathComponent("library"))

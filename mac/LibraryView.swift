@@ -72,7 +72,9 @@ struct LibraryView: View {
             Button(L("취소", "Cancel"), role: .cancel) {}
             Button(L("삭제", "Delete"), role: .destructive) { session.delete(entry) }
         } message: { entry in
-            Text((entry.record.map { $0.title + "\n" } ?? "") + L("전문과 녹음을 되돌릴 수 없게 삭제합니다.", "The transcript and recording can't be recovered."))
+            Text((entry.record.map { $0.title + "\n" } ?? "")
+                 + (entry.waiting ? L("아직 복구하지 못한 녹음이 있습니다. 전문과 함께 되돌릴 수 없게 삭제합니다.", "This meeting has a recording that isn't recovered yet. It is deleted for good, together with the transcript.")
+                    : L("전문과 녹음을 되돌릴 수 없게 삭제합니다.", "The transcript and recording can't be recovered.")))
         }
     }
 
@@ -215,11 +217,11 @@ private struct RecordRow: View {
                     .font(.display(layout.narrow ? 16 : 18, weight: .semibold)).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.86)
                 Spacer(minLength: 0)
-                Label(timestamp(record.length), systemImage: entry.hasAudio ? "waveform" : "clock")
+                Label(timestamp(record.length), systemImage: entry.hasAudio ? "waveform" : entry.waiting ? "waveform.badge.exclamationmark" : "clock")
                     .font(.display(12, weight: .semibold)).monospacedDigit()
-                    .foregroundStyle(entry.hasAudio ? Color.leaf : Color.secondaryInk).fixedSize()
-                    .help(entry.hasAudio ? L("녹음 있음", "Has a recording") : L("전문만 저장됨", "Transcript only"))
-                    .accessibilityLabel((entry.hasAudio ? L("녹음 있음", "Recording available") : L("전문만 저장됨", "Transcript only")) + " " + timestamp(record.length))
+                    .foregroundStyle(entry.hasAudio ? Color.leaf : entry.waiting ? Color.caution : Color.secondaryInk).fixedSize()
+                    .help(entry.hasAudio ? L("녹음 있음", "Has a recording") : withoutSound)
+                    .accessibilityLabel((entry.hasAudio ? L("녹음 있음", "Recording available") : withoutSound) + " " + timestamp(record.length))
             }
             if !preview.isEmpty {
                 Text(highlighted(preview, matchingAny: words))
@@ -236,6 +238,10 @@ private struct RecordRow: View {
                 }
             }.foregroundStyle(Color.secondaryInk)
         }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var withoutSound: String {
+        entry.waiting ? L("아직 복구하지 못한 녹음 있음", "Recording not recovered yet") : L("전문만 저장됨", "Transcript only")
     }
 }
 

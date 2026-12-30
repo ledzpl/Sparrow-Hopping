@@ -320,4 +320,10 @@ final class Microphone {
             DispatchQueue.main.async(execute: done)
         }
     }
+
+    /// For an app about to quit. Returns once the last sound is in the recording.
+    func stopAndWait() {
+        stop()
+        work.sync {}
+    }
 }
