@@ -190,18 +190,6 @@ private final class SnapshotWindow: MeetingWindow {
         session.error = ""
         session.permissionMissing = false
         try snapshot(AppMark(size: 256), "mark", NSSize(width: 300, height: 300))
-        try snapshot(AppMark(size: 256), "site-icon", NSSize(width: 256, height: 256))
-        if Language.korean {
-            // Keep the web illustration and the app on the same drawing.
-            let tile = NSSize(width: 300, height: 300)
-            for (i, scarf) in ["s1", "s3", "s2"].enumerated() {
-                let bird = Sparrow(color: .speaker(scarf, scarf: true), size: tile.width,
-                                   singing: i == 1, happy: i == 2, facingLeft: i == 2,
-                                   lean: i == 0 ? 4 : i == 2 ? 3 : 0)
-                try snapshot(bird, "bird-\(i)", tile)
-                try snapshot(bird, "bird-\(i)-dark", tile, dark: true)
-            }
-        }
         try snapshot(HStack(spacing: 24) {
             Sparrow(color: .speaker("s1"), size: 200)
             Sparrow(color: .speaker("s2"), size: 200, singing: true)

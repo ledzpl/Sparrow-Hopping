@@ -194,7 +194,7 @@ UTF-8 텍스트에 시간, 화자 이름과 발언만 들어갑니다. 화면에
 ./scripts/package.sh
 ~~~
 
-[화면 이미지 갱신 스크립트](scripts/previews.sh)를 실행하면 예제 회의로 설명서와 [소개 페이지](site/index.html)의 이미지를 다시 만듭니다. `sharp`가 설치되어 있으면 WebP를 쓰고, 없으면 macOS의 `sips`로 JPEG와 PNG를 만듭니다. 소개 페이지는 HTML 파일 하나로 열 수 있습니다. 배포 전에는 페이지의 버전과 SHA-256을 배포할 ZIP과 맞추세요.
+[화면 이미지 갱신 스크립트](scripts/previews.sh)를 실행하면 예제 회의로 이 설명서의 화면 이미지를 다시 만듭니다.
 
 검사는 실제 마이크를 열지 않습니다. 실제 모델로 전사하는 검사는 macOS가 네트워크 접근을 모두 차단한 상태에서 실행합니다([offline.sh](scripts/offline.sh)). 이 Mac에 있는 경우 pyannote 예제 녹음과 한국어 시스템 음성 미리듣기, macOS의 여러 언어 음성을 사용합니다. 시험 파일은 앱과 ZIP에 포함하지 않습니다. 패키징 단계에서 새 경로에 ZIP을 풀고 서명과 모델, Swift와 Python 통신, 실시간 결과와 UTF-8 출력을 검사합니다.
 
