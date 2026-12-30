@@ -4,7 +4,10 @@ import SwiftUI
 struct Welcome: View {
     @ObservedObject var session: Session
     @ViewState private var greeting = 0
+    @ViewState private var greeted = false
+    @ViewState private var inviting = false
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.watched) private var watched
 
     var body: some View {
         GeometryReader { area in
@@ -30,10 +33,12 @@ struct Welcome: View {
                     Text(title)
                         .font(.display(short ? 29 : 36)).tracking(Language.korean ? -0.85 : -0.45)
                         .multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
+                        .contentTransition(.opacity).animation(still ? nil : .easeInOut(duration: 0.3), value: title)
                     Text(detail).font(.system(size: short ? 14 : 16))
                         .multilineTextAlignment(.center).lineSpacing(4).foregroundStyle(Color.secondaryInk)
                         .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 660)
                         .padding(.horizontal, 25).padding(.top, short ? 8 : 12)
+                        .contentTransition(.opacity).animation(still ? nil : .easeInOut(duration: 0.3), value: detail)
                     if idle {
                         let controls = stacked ? AnyLayout(VStackLayout(spacing: short ? 10 : 16))
                                                : AnyLayout(HStackLayout(spacing: 9))
@@ -60,10 +65,12 @@ struct Welcome: View {
                             .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 24).padding(.top, 12)
                     }
                     if idle {
-                        LocalOnly(expanded: true).padding(.top, short ? 11 : 25)
+                        // The promise closes the page, wherever the window ends.
+                        Spacer(minLength: short ? 11 : 22)
+                        LocalOnly(expanded: true)
                     }
                 }
-                .padding(.bottom, 12)
+                .padding(.bottom, short ? 10 : 18)
                 .frame(maxWidth: .infinity, minHeight: area.size.height, alignment: .top)
             }
             .scrollBounceBehavior(.basedOnSize)
@@ -72,6 +79,15 @@ struct Welcome: View {
         .onAppear { session.refreshInputs() }
         .onChange(of: session.phase) { _, phase in
             if phase == .live && !still { greeting += 1 }
+            inviting = false
+        }
+        // One hop along the wire for whoever has just arrived.
+        .task(id: watched) {
+            guard watched, !greeted, !still else { return }
+            try? await Task.sleep(for: .milliseconds(450))
+            guard !Task.isCancelled else { return }
+            greeted = true
+            greeting += 1
         }
         .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in
             if session.phase == .idle { session.refreshInputs() }
@@ -82,6 +98,7 @@ struct Welcome: View {
         Button { session.start() } label: {
             HStack(spacing: 11) {
                 Image(systemName: "waveform").font(.system(size: 18, weight: .semibold))
+                    .symbolEffect(.variableColor.iterative, options: .repeating, isActive: inviting && watched)
                 Text(L("회의 시작", "Start Meeting"))
                 if !stacked { shortcut }
             }
@@ -91,6 +108,7 @@ struct Welcome: View {
         .buttonStyle(Action(large: true)).fixedSize(horizontal: !stacked, vertical: true)
         .onHover { over in
             if over && !still { greeting += 1 }
+            inviting = over && !still
         }
         .accessibilityLabel(L("회의 시작", "Start Meeting"))
         .help(L("회의 시작 ⌘R", "Start meeting ⌘R"))
@@ -210,7 +228,8 @@ private struct Choice: View {
                 Text(value).font(.system(size: layout.narrow ? 14 : 15, weight: .semibold))
                     .lineLimit(1).minimumScaleFactor(0.88).truncationMode(.middle)
             }.frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold))
+            // A choice among a few, as in a pop-up button.
+            Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(hovered ? tint : Color.secondaryInk).accessibilityHidden(true)
         }
         .padding(.horizontal, layout.narrow ? 9 : 13).frame(height: short ? 50 : 58)

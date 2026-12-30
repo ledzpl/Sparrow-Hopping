@@ -23,6 +23,7 @@ struct MeetingView: View {
     @AppStorage(ReadingSize.key) private var readingSize = ReadingSize.standard
     @Environment(\.windowLayout) private var layout
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.onScreen) private var onScreen
 
     var body: some View {
         VStack(spacing: 0) {
@@ -41,7 +42,11 @@ struct MeetingView: View {
                 conversation.transition(.opacity.combined(with: .offset(y: 12)))
             }
             // Reserve the dock's real height, including longer localized messages.
-            if session.phase != .idle { Dock(session: session, follow: $follow) }
+            // The dock comes up from below. It leaves at once, before it can show the next phase.
+            if session.phase != .idle {
+                Dock(session: session, follow: $follow)
+                    .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .identity))
+            }
         }
         .foregroundStyle(Color.ink)
         .background {
@@ -49,6 +54,9 @@ struct MeetingView: View {
         }
         .background(Color.canvas)
         .animation(still ? nil : .easeOut(duration: 0.22), value: session.meeting.rows.isEmpty)
+        .animation(still || !onScreen ? nil : .smooth(duration: 0.36), value: session.phase == .idle)
+        // A tap on the trackpad when the microphone goes on or off.
+        .sensoryFeedback(.levelChange, trigger: session.phase == .live)
         .sheet(item: $editing) { choice in Editor(session: session, choice: choice) }
         .onReceive(NotificationCenter.default.publisher(for: AppMenu.toggleSpeakers)) { _ in
             if !session.meeting.rows.isEmpty && editing == nil { toggleSpeakers() }
@@ -157,6 +165,7 @@ struct MeetingView: View {
                     Button { session.copyText() } label: {
                         Label(session.copied ? L("복사됨", "Copied") : L("복사", "Copy"),
                               systemImage: session.copied ? "checkmark" : "doc.on.doc")
+                            .contentTransition(.symbolEffect(.replace))
                     }.buttonStyle(BarButton(iconOnly: layout.narrow, grouped: true))
                         .help(L("전문 복사 ⇧⌘C", "Copy transcript ⇧⌘C"))
                     Rule(vertical: true).frame(height: 16)
@@ -166,6 +175,7 @@ struct MeetingView: View {
                         Button { session.save() } label: {
                             Label(session.saved ? L("내보냄", "Exported") : L("TXT 내보내기", "Export TXT"),
                                   systemImage: session.saved ? "checkmark" : "square.and.arrow.up")
+                                .contentTransition(.symbolEffect(.replace))
                         }.buttonStyle(BarButton(iconOnly: layout.narrow, grouped: true))
                             .help(L("전문을 TXT로 내보내기 ⌘S", "Export transcript as TXT ⌘S"))
                     }
@@ -206,9 +216,12 @@ struct MeetingView: View {
                                    } : nil)
                             .id(index)
                     }
-                    Color.clear.frame(height: 12).id("latest")
+                    Color.clear.frame(height: 20).id("latest")
                 }.frame(maxWidth: 880).padding(.horizontal, layout.narrow ? 12 : 32).padding(.top, 4).frame(maxWidth: .infinity)
             }
+            // Lines leave under the timeline and the dock without a hard edge.
+            .overlay(alignment: .top) { edge(.top, 12) }
+            .overlay(alignment: .bottom) { edge(.bottom, 20) }
             .onChange(of: folded) { _, _ in
                 if session.phase == .live && follow { proxy.scrollTo("latest", anchor: .bottom) }
                 else if let index = target ?? session.playingRow { proxy.scrollTo(index, anchor: .center) }
@@ -234,6 +247,11 @@ struct MeetingView: View {
     }
 }
 
+private func edge(_ side: UnitPoint, _ height: CGFloat) -> some View {
+    LinearGradient(colors: [.canvas, .canvas.opacity(0)], startPoint: side, endPoint: side == .top ? .bottom : .top)
+        .frame(height: height).allowsHitTesting(false).accessibilityHidden(true)
+}
+
 /// Small drawings beside a name. Two bubbles for people talking at once, and a
 /// bubble that is still being written for a draft.
 struct Sign: View {
@@ -257,7 +275,20 @@ struct Sign: View {
         }
     }
 
+    @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.watched) private var watched
+
     var body: some View {
+        // The three dots of a draft take turns, as in a message being typed.
+        let resting = still || kind == .overlap || !watched
+        TimelineView(.animation(minimumInterval: 0.1, paused: resting)) { time in
+            drawing(resting ? nil : time.date.timeIntervalSinceReferenceDate)
+        }.frame(width: kind == .overlap ? 30 : 25, height: 20)
+            .alignmentGuide(.firstTextBaseline) { $0.height - 5 }.contentShape(Rectangle())
+            .accessibilityElement().accessibilityLabel(kind == .overlap ? L("겹침", "Overlap") : L("잠정", "Draft"))
+    }
+
+    private func drawing(_ time: Double?) -> some View {
         Canvas { context, _ in
             func draw(_ path: Path, _ color: Color, _ seed: CGFloat) {
                 context.fill(Pen.shape(path, seed: seed, tremor: 0.2), with: .color(.canvas))
@@ -271,13 +302,13 @@ struct Sign: View {
             case .draft:
                 draw(Self.bubble(1.5, 2.5, 22, 12, tailLeft: true), .secondaryInk, 2)
                 for i in 0..<3 {
-                    let dot = CGRect(x: 6.6 + CGFloat(i) * 4.6, y: 7.2, width: 2.6, height: 2.6)
-                    context.fill(Path(ellipseIn: dot), with: .color(.secondaryInk))
+                    var turn = 1.0
+                    if let time { turn = 0.5 + 0.5 * sin(time * 5.2 - Double(i) * 1.1) }
+                    let dot = CGRect(x: 6.6 + CGFloat(i) * 4.6, y: 7.65 - 0.9 * turn, width: 2.6, height: 2.6)
+                    context.fill(Path(ellipseIn: dot), with: .color(.secondaryInk.opacity(0.45 + 0.55 * turn)))
                 }
             }
-        }.frame(width: kind == .overlap ? 30 : 25, height: 20)
-            .alignmentGuide(.firstTextBaseline) { $0.height - 5 }.contentShape(Rectangle())
-            .accessibilityElement().accessibilityLabel(kind == .overlap ? L("겹침", "Overlap") : L("잠정", "Draft"))
+        }
     }
 }
 

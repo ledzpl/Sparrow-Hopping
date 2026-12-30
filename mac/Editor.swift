@@ -73,7 +73,7 @@ struct Editor: View {
                     Text(uid == "new" ? L("새 화자", "New Speaker") : session.meeting.name(uid))
                         .font(.system(size: 14, weight: .medium)).lineLimit(1)
                     Spacer()
-                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold))
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold))
                 }
                 .padding(.horizontal, 12).frame(height: 36)
                 .modifier(EntryField(focused: false)).contentShape(Rectangle())

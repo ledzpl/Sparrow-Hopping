@@ -34,6 +34,7 @@ struct TranscriptFindBar: View {
     let step: (Bool) -> Void
     let close: () -> Void
     var focused: FocusState<Bool>.Binding
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         HStack(spacing: 6) {
@@ -44,6 +45,7 @@ struct TranscriptFindBar: View {
                 Text(find.matches.isEmpty ? L("결과 없음", "No matches") : "\(find.position + 1) / \(find.matches.count)")
                     .font(.system(size: 13)).monospacedDigit().foregroundStyle(Color.secondaryInk)
                     .padding(.horizontal, 5).fixedSize()
+                    .contentTransition(.numericText()).animation(still ? nil : .snappy(duration: 0.2), value: find.position)
             }
             Button { step(true) } label: { Image(systemName: "chevron.up") }
                 .accessibilityLabel(L("이전 발언", "Previous match")).help(L("이전 검색 결과 ⇧⌘G", "Previous match ⇧⌘G"))

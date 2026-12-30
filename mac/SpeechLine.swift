@@ -25,6 +25,7 @@ struct SpeechLine: View {
 
     @Environment(\.windowLayout) private var layout
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.onScreen) private var onScreen
 
     private var stacked: Bool { layout.narrow || size == .extraLarge }
     private var inset: CGFloat { layout.narrow ? 12 : 18 }
@@ -68,8 +69,8 @@ struct SpeechLine: View {
             }
         }
         .contentShape(Rectangle()).onHover { hovered = $0 }
-        .animation(still ? nil : .easeOut(duration: 0.14), value: related)
-        .animation(still ? nil : .easeOut(duration: 0.14), value: active)
+        .animation(still || !onScreen ? nil : .easeOut(duration: 0.14), value: related)
+        .animation(still || !onScreen ? nil : .easeOut(duration: 0.14), value: active)
         .accessibilityElement(children: .contain)
     }
 

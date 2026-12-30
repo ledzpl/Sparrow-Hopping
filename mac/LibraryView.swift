@@ -6,12 +6,16 @@ struct LibraryView: View {
     @Binding var query: String
     @Binding var position: UUID?
     @Environment(\.windowLayout) private var layout
+    @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.onScreen) private var onScreen
     @ViewState private var deleting: Library.Entry?
     @FocusState private var focused: Bool
 
     var body: some View {
         let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
         let found = session.entries.filter { $0.contains(words) }
+        // Rows and the count settle into place only where someone sees them.
+        let settle: Animation? = still || !onScreen ? nil : .smooth(duration: 0.3)
         VStack(spacing: 0) {
             WindowBar(title: AppName.display) {
                 if !session.entries.isEmpty {
@@ -32,6 +36,8 @@ struct LibraryView: View {
                     Text("\(found.count)").font(.display(14, weight: .semibold)).monospacedDigit()
                         .foregroundStyle(Color.leaf).padding(.horizontal, 8).frame(minWidth: 28).frame(height: 28)
                         .background(Color.panel.opacity(0.84), in: Capsule())
+                        .contentTransition(.numericText(value: Double(found.count)))
+                        .animation(settle, value: found.count)
                         .accessibilityLabel(L("회의록 \(found.count)개", "\(found.count) meetings"))
                     Spacer()
                     FindField(placeholder: L("날짜, 이름, 발언 검색", "Search dates, names and words"),
@@ -52,6 +58,7 @@ struct LibraryView: View {
                         }
                         .scrollTargetLayout()
                         .padding(6).modifier(Surface(radius: 25))
+                        .animation(settle, value: found.map(\.id))
                         .frame(maxWidth: 880).padding(.horizontal, layout.narrow ? 14 : 30).padding(.top, 3).padding(.bottom, 32)
                         .frame(maxWidth: .infinity)
                     }
@@ -63,7 +70,9 @@ struct LibraryView: View {
         .foregroundStyle(Color.ink).background(alignment: .top) {
             GeometryReader { area in
                 let empty = session.entries.isEmpty
-                Sky(style: empty ? .welcome : .wash).frame(height: empty ? area.size.height : 206)
+                // The sun stays between the buttons and the search field.
+                Sky(style: empty ? .welcome : .ribbon, disc: empty ? nil : UnitPoint(x: 0.72, y: 0.36))
+                    .frame(height: empty ? area.size.height : layout.short ? 176 : 196)
             }
         }
         .background(Color.canvas)
@@ -162,6 +171,7 @@ private struct RecordRow: View {
     @Environment(\.windowLayout) private var layout
     @ViewState private var overDelete = false
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         HStack(spacing: layout.narrow ? 7 : 12) {
@@ -170,9 +180,12 @@ private struct RecordRow: View {
                 Button(action: open) {
                     HStack(spacing: layout.narrow ? 14 : 22) {
                         MeetingCover(record: record, people: people, hasAudio: entry.hasAudio, awake: hovered && !overDelete)
+                            .scaleEffect(hovered && !overDelete && !still ? 1.035 : 1)
                         summary(record, people: people.map(record.meeting.name))
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.secondaryInk)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(hovered && !overDelete ? Color.leaf : Color.secondaryInk)
+                            .offset(x: hovered && !overDelete && !still ? 3 : 0)
                     }
                     .padding(.vertical, layout.short ? 10 : 15).contentShape(Rectangle())
                 }
@@ -196,6 +209,8 @@ private struct RecordRow: View {
                     .background(overDelete ? Color.stopRed.opacity(0.09) : .clear, in: Circle())
             }
             .buttonStyle(.plain).onHover { overDelete = $0 }
+            // A little quieter until the pointer is on its row, as the pencil beside a remark is.
+            .opacity(hovered || contrast == .increased ? 1 : 0.75)
             .help(L("회의록 삭제", "Delete meeting"))
             .accessibilityLabel(L("삭제", "Delete") + (entry.record.map { " " + $0.title } ?? ""))
         }
@@ -206,7 +221,11 @@ private struct RecordRow: View {
             if !last { Rule().padding(.leading, layout.narrow ? 124 : 180).padding(.trailing, 16) }
         }
         .onHover { hovered = $0 }
-        .animation(still ? nil : .easeOut(duration: 0.14), value: hovered)
+        .animation(still ? nil : .spring(duration: 0.28, bounce: 0.24), value: hovered)
+        .contextMenu {
+            if entry.record != nil { Button(L("열기", "Open"), action: open) }
+            Button(L("삭제…", "Delete…"), role: .destructive, action: delete)
+        }
     }
 
     private func summary(_ record: Record, people: [String]) -> some View {
@@ -256,14 +275,13 @@ private struct MeetingCover: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let hour = Calendar.current.component(.hour, from: record.started)
-        let night = hour < 5 || hour >= 20
+        let night = Sky.night(record.started)
         let width: CGFloat = layout.narrow ? 102 : 144
         let height: CGFloat = layout.narrow ? 65 : layout.short ? 72 : 83
         let size = min(width / CGFloat(max(2, min(people.count, 3))) * 0.9, height * 0.65)
         let shape = RoundedRectangle(cornerRadius: layout.narrow ? 12 : 16, style: .continuous)
         ZStack {
-            Sky(style: .miniature, hour: hour)
+            Sky(style: .miniature, date: record.started)
                 .overlay(Color.black.opacity(scheme == .dark && !night ? 0.23 : 0))
             if people.isEmpty {
                 Image(systemName: hasAudio ? "waveform" : "text.alignleft")
@@ -282,7 +300,9 @@ private struct MeetingCover: View {
         .environment(\.colorScheme, night ? .dark : .light)
         .frame(width: width, height: height)
         .clipShape(shape)
-        .overlay(shape.strokeBorder(Color.ink.opacity(0.08), lineWidth: 0.8))
+        .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.42), .white.opacity(0.04), .black.opacity(0.12)],
+                                                   startPoint: .top, endPoint: .bottom), lineWidth: 1))
+        .shadow(color: .black.opacity(scheme == .dark ? 0.3 : 0.11), radius: 4, y: 2)
         .accessibilityHidden(true)
     }
 }

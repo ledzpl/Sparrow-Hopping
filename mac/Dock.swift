@@ -5,6 +5,8 @@ struct Dock: View {
     @ObservedObject var session: Session
     @Binding var follow: Bool
     @Environment(\.windowLayout) private var layout
+    @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.onScreen) private var onScreen
 
     var body: some View {
         HStack(spacing: layout.narrow ? 10 : 18) {
@@ -14,10 +16,7 @@ struct Dock: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Elapsed(clock: session.clock)
                     HStack(spacing: 5) {
-                        if session.phase == .live {
-                            Circle().fill(Color.recordRed).frame(width: 7, height: 7).padding(3)
-                                .background(Color.recordRed.opacity(0.14), in: Circle()).accessibilityHidden(true)
-                        }
+                        if session.phase == .live { Pulse() }
                         if session.phase == .finished && session.keeping == .saved {
                             Image(systemName: "lock.fill").font(.system(size: 10)).foregroundStyle(Color.leaf)
                         }
@@ -33,6 +32,8 @@ struct Dock: View {
         .frame(minHeight: layout.short ? 71 : 82).frame(maxWidth: 880)
         .modifier(Surface(radius: 25, floating: true))
         .padding(.horizontal, layout.narrow ? 12 : 32).padding(.top, 8).padding(.bottom, layout.short ? 12 : 18)
+        // One dock for the whole meeting. Only what it holds changes.
+        .animation(still || !onScreen ? nil : .smooth(duration: 0.3), value: session.phase)
     }
 
     private var state: String {
@@ -77,6 +78,8 @@ struct Dock: View {
                     ProgressView(value: session.progress).progressViewStyle(.linear).tint(Color.leaf)
                         .accessibilityLabel(L("최종 분석 진행률", "Final analysis progress"))
                     Text("\(Int(session.progress * 100))%").font(.display(13, weight: .semibold)).monospacedDigit()
+                        .contentTransition(.numericText(value: session.progress))
+                        .animation(still || !onScreen ? nil : .snappy(duration: 0.3), value: Int(session.progress * 100))
                 }
                 Note(text: session.notice.isEmpty ? L("전체 녹음을 다시 듣고 있습니다.", "Listening to the whole recording again.") : session.notice)
             }
@@ -158,13 +161,12 @@ struct PlayerBar: View {
                         } else {
                             Image(systemName: player.playing ? "pause.fill" : "play.fill")
                                 .font(.system(size: 17, weight: .semibold))
+                                .contentTransition(.symbolEffect(.replace))
                                 .offset(x: player.playing ? 0 : 1)
                         }
                     }
-                    .frame(width: 44, height: 44).foregroundStyle(Color.onPine)
-                    .background(Color.pine, in: Circle()).contentShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(RoundAction())
                 .accessibilityLabel(player.playing ? L("일시 정지", "Pause") : L("녹음 재생", "Play recording"))
                 .help(player.playing ? L("일시 정지 ⌘P", "Pause ⌘P") : L("녹음 재생 ⌘P", "Play recording ⌘P"))
                 skip(10, limit)
@@ -199,8 +201,8 @@ struct PlayerBar: View {
         } label: {
             Image(systemName: back ? "gobackward.10" : "goforward.10")
                 .font(.system(size: 19, weight: .medium))
-                .frame(width: 32, height: 36).contentShape(Rectangle())
-        }.buttonStyle(.plain).disabled(back ? player.time <= 0 : player.time >= limit - 0.05)
+                .frame(width: 34, height: 34)
+        }.buttonStyle(Quiet()).disabled(back ? player.time <= 0 : player.time >= limit - 0.05)
             .accessibilityLabel(label).help(label)
     }
 }
@@ -215,18 +217,22 @@ struct Note: View {
 
 private struct FollowStyle: ToggleStyle {
     @Environment(\.windowLayout) private var layout
+    @Environment(\.accessibilityReduceMotion) private var still
+    @ViewState private var hovered = false
     func makeBody(configuration: Configuration) -> some View {
         Button { configuration.isOn.toggle() } label: {
             Group {
                 if layout.narrow { configuration.label.labelStyle(.iconOnly) }
                 else { configuration.label }
             }.font(.system(size: layout.narrow ? 15 : 12, weight: .semibold))
+                .contentTransition(.symbolEffect(.replace))
                 .foregroundStyle(configuration.isOn ? Color.leaf : Color.onPine)
                 .padding(.horizontal, layout.narrow ? 8 : 11).frame(height: 30)
-                .background(configuration.isOn ? Color.leaf.opacity(0.09) : Color.pine,
+                .background(configuration.isOn ? Color.leaf.opacity(hovered ? 0.15 : 0.09) : Color.pine,
                             in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 .contentShape(Rectangle())
-        }.buttonStyle(.plain)
+        }.buttonStyle(.plain).onHover { hovered = $0 }
+            .animation(still ? nil : .snappy(duration: 0.22), value: configuration.isOn)
     }
 }
 

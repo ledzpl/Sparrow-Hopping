@@ -16,6 +16,15 @@ struct WindowLayout: EnvironmentKey, Equatable {
     }
 }
 
+/// Whether someone can see the window. Drawing an animation for a window that is covered,
+/// in the Dock, on another desktop or on a locked screen keeps the processor busy for nothing.
+final class Presence: ObservableObject {
+    /// On a screen and not covered. What answers the meeting, such as a hop, moves only then.
+    @Published var onScreen = false
+    /// Also the app in front. What moves by itself, such as the clouds, moves only then.
+    @Published var watched = false
+}
+
 extension EnvironmentValues {
     var windowLayout: WindowLayout {
         get { self[WindowLayout.self] }
@@ -25,23 +34,36 @@ extension EnvironmentValues {
 
 struct MainView: View {
     @ObservedObject var session: Session
+    @ObservedObject var presence = Presence()
     @ViewState private var libraryQuery = ""
     @ViewState private var libraryPosition: UUID?
     @Environment(\.accessibilityReduceMotion) private var still
 
+    private var place: Int {
+        switch session.phase {
+        case .setup, .checking: return 0
+        case .library: return 1
+        default: return 2
+        }
+    }
+
     var body: some View {
         GeometryReader { window in
-            Group {
+            // Settings and the library rise over the lake. The screen that leaves goes at once,
+            // because it would be drawn again for a phase it was not made for.
+            let rise = AnyTransition.asymmetric(insertion: .opacity.combined(with: .offset(y: 10)), removal: .identity)
+            ZStack {
                 if session.phase == .setup || session.phase == .checking {
-                    Setup(session: session)
+                    Setup(session: session).transition(rise)
                 } else if session.phase == .library {
-                    LibraryView(session: session, query: $libraryQuery, position: $libraryPosition)
+                    LibraryView(session: session, query: $libraryQuery, position: $libraryPosition).transition(rise)
                 } else {
-                    MeetingView(session: session)
+                    MeetingView(session: session).transition(.asymmetric(insertion: .opacity, removal: .identity))
                 }
             }
             .environment(\.windowLayout, WindowLayout(window.size))
-            .animation(still ? nil : .easeOut(duration: 0.18), value: session.phase == .library)
+            .environment(\.onScreen, presence.onScreen).environment(\.watched, presence.watched)
+            .animation(still || !presence.onScreen ? nil : .smooth(duration: 0.26), value: place)
         }
         .frame(minWidth: WindowLayout.minimum.width, minHeight: WindowLayout.minimum.height)
         .background(Color.canvas).tint(Color.leaf)
@@ -59,6 +81,8 @@ struct MainView: View {
 /// A transparent, unified toolbar keeps the traffic lights aligned with the
 /// SwiftUI controls. The window size includes the title bar.
 @MainActor class MeetingWindow: NSWindow {
+    let presence = Presence()
+
     init(session: Session, size: NSSize = WindowLayout.initial) {
         let frame = NSRect(origin: .zero, size: size)
         super.init(contentRect: frame, styleMask: [.titled, .fullSizeContentView, .closable, .miniaturizable, .resizable],
@@ -72,11 +96,24 @@ struct MainView: View {
         toolbar?.showsBaselineSeparator = false
         toolbarStyle = .unified
         showsToolbarButton = false
-        let host = NSHostingView(rootView: MainView(session: session))
+        let host = NSHostingView(rootView: MainView(session: session, presence: presence))
         // The content includes its own titlebar. Counting it a second time
         // would add the system toolbar's height to the minimum.
         host.safeAreaRegions = []
         host.sizingOptions = [.minSize]
         contentView = host
+        let center = NotificationCenter.default
+        for (name, sender) in [(NSWindow.didChangeOcclusionStateNotification, self as AnyObject),
+                               (NSApplication.didBecomeActiveNotification, NSApp), (NSApplication.didResignActiveNotification, NSApp)] {
+            center.addObserver(forName: name, object: sender, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.look() }
+            }
+        }
+    }
+
+    private func look() {
+        let onScreen = occlusionState.contains(.visible), watched = onScreen && NSApp.isActive
+        if presence.onScreen != onScreen { presence.onScreen = onScreen }
+        if presence.watched != watched { presence.watched = watched }
     }
 }

@@ -75,6 +75,25 @@ extension Font {
     }
 }
 
+/// Light from above on every prominent action, whatever its shape.
+struct Lit<Outline: InsettableShape>: View {
+    let shape: Outline
+    var fill: Color = .pine
+    var hovered = false
+    var pressed = false
+    var lift: CGFloat = 1
+
+    var body: some View {
+        shape.fill(fill)
+            .overlay(shape.fill(LinearGradient(colors: [.white.opacity(hovered ? 0.14 : 0.055), .clear, .black.opacity(0.045)],
+                                              startPoint: .top, endPoint: .bottom)))
+            .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.45), .white.opacity(0.05)],
+                                                      startPoint: .top, endPoint: .bottom), lineWidth: 1))
+            .shadow(color: .black.opacity(pressed ? 0 : 0.10), radius: 1, y: 1)
+            .shadow(color: fill.opacity(pressed ? 0 : 0.06 + 0.06 * lift), radius: 2 + 3 * lift, y: 2 * lift)
+    }
+}
+
 /// Keep the shadow, pressed state and accessible shape together for each action.
 struct Action: ButtonStyle {
     var recording = false
@@ -85,27 +104,36 @@ struct Action: ButtonStyle {
     @ViewState private var hovered = false
 
     func makeBody(configuration: Configuration) -> some View {
-        let fill: Color = recording ? .recordRed : .pine
         let shape = RoundedRectangle(cornerRadius: compact ? 12 : large ? 17 : 14, style: .continuous)
         let pressed = configuration.isPressed
         configuration.label
             .font(.display(compact ? 13 : large ? 16 : 14, weight: .semibold))
             .padding(.horizontal, compact ? 17 : large ? 21 : 18).frame(height: compact ? 35 : large ? 54 : 43)
             .foregroundStyle(recording ? Color.white : Color.onPine)
-            .background {
-                shape.fill(fill)
-                    .overlay(shape.fill(LinearGradient(colors: [.white.opacity(hovered ? 0.14 : 0.055), .clear, .black.opacity(0.045)],
-                                                      startPoint: .top, endPoint: .bottom)))
-                    .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.45), .white.opacity(0.05)],
-                                                              startPoint: .top, endPoint: .bottom), lineWidth: 1))
-                    .shadow(color: .black.opacity(pressed ? 0 : 0.10), radius: 1, y: 1)
-                    .shadow(color: fill.opacity(pressed ? 0 : large ? 0.18 : 0.12),
-                            radius: large ? 8 : 5, y: large ? 4 : 2)
-            }
+            .background(Lit(shape: shape, fill: recording ? .recordRed : .pine, hovered: hovered, pressed: pressed, lift: large ? 2 : 1))
             .contentShape(shape).opacity(!enabled ? 0.42 : pressed ? 0.82 : 1)
             .scaleEffect(still ? 1 : pressed ? 0.97 : hovered && large ? 1.012 : 1)
             .onHover { hovered = $0 && enabled }
             .animation(still ? nil : .spring(duration: 0.24, bounce: 0.22), value: hovered)
+            .animation(still ? nil : .easeOut(duration: 0.12), value: pressed)
+    }
+}
+
+/// A round action, such as Play.
+struct RoundAction: ButtonStyle {
+    var size: CGFloat = 44
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var still
+    @ViewState private var hovered = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+        configuration.label.frame(width: size, height: size).foregroundStyle(Color.onPine)
+            .background(Lit(shape: Circle(), hovered: hovered, pressed: pressed))
+            .contentShape(Circle()).opacity(!enabled ? 0.42 : pressed ? 0.82 : 1)
+            .scaleEffect(still ? 1 : pressed ? 0.94 : hovered ? 1.04 : 1)
+            .onHover { hovered = $0 && enabled }
+            .animation(still ? nil : .spring(duration: 0.24, bounce: 0.3), value: hovered)
             .animation(still ? nil : .easeOut(duration: 0.12), value: pressed)
     }
 }
@@ -136,6 +164,18 @@ struct Tool: ButtonStyle {
     }
 }
 
+/// An icon that answers the pointer without a frame of its own.
+struct Quiet: ButtonStyle {
+    var tint: Color = .ink
+    @Environment(\.isEnabled) private var enabled
+    @ViewState private var hovered = false
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.foregroundStyle(tint)
+            .background(tint.opacity(configuration.isPressed ? 0.14 : hovered ? 0.07 : 0), in: Circle())
+            .opacity(enabled ? 1 : 0.38).contentShape(Rectangle()).onHover { hovered = $0 && enabled }
+    }
+}
+
 /// Gently lit surfaces with a solid alternative for Reduce Transparency.
 struct Surface: ViewModifier {
     var radius: CGFloat = 20
@@ -146,12 +186,15 @@ struct Surface: ViewModifier {
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let shadow = scheme == .dark ? Color.black : Color(hex: 0x163F49)
+        let plain = contrast == .increased
+        // The upper edge catches the light, and the lower one starts the shadow.
+        let rim = scheme == .dark ? [Color.white.opacity(0.19), .white.opacity(0.08)] : [Color.ink.opacity(0.075), .ink.opacity(0.145)]
         content.background {
-            shape.fill(Color.panel.opacity(opaque || contrast == .increased || !floating ? 1 : 0.91))
-                .overlay(shape.strokeBorder(contrast == .increased ? Color.secondaryInk :
-                    (scheme == .dark ? Color.white.opacity(0.14) : Color.ink.opacity(0.11)), lineWidth: contrast == .increased ? 1 : 0.8))
-                .shadow(color: shadow.opacity(floating ? 0.10 : 0.03), radius: floating ? 19 : 8, y: floating ? 9 : 3)
-                .shadow(color: shadow.opacity(floating ? 0.04 : 0), radius: 2, y: 1)
+            shape.fill(Color.panel.opacity(opaque || plain || !floating ? 1 : 0.91))
+                .overlay(shape.strokeBorder(LinearGradient(colors: plain ? [.secondaryInk] : rim, startPoint: .top, endPoint: .bottom),
+                                            lineWidth: plain ? 1 : 0.8))
+                .shadow(color: shadow.opacity(floating ? 0.105 : 0.03), radius: floating ? 22 : 8, y: floating ? 11 : 3)
+                .shadow(color: shadow.opacity(floating ? 0.05 : 0.025), radius: floating ? 2.5 : 1.5, y: 1)
         }
     }
 }
@@ -221,6 +264,48 @@ struct Tag: View {
         Text(text).font(.system(size: 11, weight: .medium)).fixedSize().foregroundStyle(color)
             .padding(.horizontal, 6).padding(.vertical, 2)
             .background(color.opacity(0.10), in: Capsule())
+    }
+}
+
+// Set by the window through Presence. Here, because the icon is drawn with this file alone.
+private struct OnScreen: EnvironmentKey {
+    static let defaultValue = false
+}
+
+private struct Watched: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var onScreen: Bool {
+        get { self[OnScreen.self] }
+        set { self[OnScreen.self] = newValue }
+    }
+
+    var watched: Bool {
+        get { self[Watched.self] }
+        set { self[Watched.self] = newValue }
+    }
+}
+
+/// A ring leaves the red light about every second and a half while the microphone is on.
+struct Pulse: View {
+    var color: Color = .recordRed
+    @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.watched) private var watched
+
+    var body: some View {
+        Circle().fill(color).frame(width: 7, height: 7).padding(3)
+            .background(color.opacity(0.14), in: Circle())
+            .background {
+                if !still && watched {
+                    Circle().stroke(color, lineWidth: 1.5)
+                        .phaseAnimator([false, true]) { ring, out in
+                            ring.scaleEffect(out ? 1.9 : 0.6).opacity(out ? 0 : 0.55)
+                        } animation: { out in out ? .easeOut(duration: 1.5) : .linear(duration: 0.01) }
+                }
+            }
+            .accessibilityHidden(true)
     }
 }
 

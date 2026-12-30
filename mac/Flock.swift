@@ -11,8 +11,11 @@ struct Flock: View {
     let rename: (String) -> Void
     let jump: (Int) -> Void
     @ViewState private var first: String?
+    @ViewState private var cheer = 0
+    @ViewState private var waving = false
     @Environment(\.windowLayout) private var layout
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.onScreen) private var onScreen
 
     var body: some View {
         let meeting = session.meeting
@@ -38,7 +41,8 @@ struct Flock: View {
                                     ForEach(Array(people.enumerated()), id: \.element) { i, uid in
                                         Perch(uid: uid, number: meeting.number(uid), name: meeting.name(uid), automatic: session.isRecognized(uid),
                                               singing: uid == latest, share: share[uid] ?? 0,
-                                              beat: session.phase == .live ? meeting.lastSpoke(uid) : uid == heard?.speaker ? heard?.start ?? 0 : 0,
+                                              beat: cheer + (session.phase == .live ? meeting.lastSpoke(uid) : uid == heard?.speaker ? heard?.start ?? 0 : 0),
+                                              delay: waving ? Double(min(i, 7)) * 0.07 : 0,
                                               facingLeft: i >= (people.count + 1) / 2, size: size, hovered: hovered == uid) { rename(uid) }
                                             .frame(width: width).id(uid)
                                             .onHover { over in
@@ -73,9 +77,22 @@ struct Flock: View {
                 LinearGradient(colors: [.raised, .canvas], startPoint: .top, endPoint: .bottom)
                     .padding(.top, -windowBarHeight).allowsHitTesting(false)
             } else {
-                Sky(style: .ribbon, hour: session.opened ? session.started.map { Calendar.current.component(.hour, from: $0) } : nil)
+                Sky(style: .ribbon, date: session.opened ? session.started : nil)
                     .padding(.top, -windowBarHeight)
             }
+        }
+        .onAppear { if session.phase == .finished { greet() } }
+        .onChange(of: session.phase) { _, phase in if phase == .finished { greet() } }
+    }
+
+    /// Everyone hops once along the wire when a meeting is complete, or opened again.
+    private func greet() {
+        guard onScreen, !still else { return }
+        waving = true
+        cheer += 1
+        Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            waving = false
         }
     }
 
@@ -101,12 +118,16 @@ private struct Perch: View {
     let singing: Bool
     let share: Double
     let beat: Int
+    let delay: TimeInterval
     let facingLeft: Bool
     let size: CGFloat
     let hovered: Bool
     let action: () -> Void
+    @ViewState private var hops = 0
     @Environment(\.accessibilityDifferentiateWithoutColor) private var distinguish
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.onScreen) private var onScreen
+    @Environment(\.watched) private var watched
     @Environment(\.colorSchemeContrast) private var contrast
 
     private var percent: String { "\(Int((share * 100).rounded()))%" }
@@ -128,7 +149,7 @@ private struct Perch: View {
         let color = Color.speaker(uid)
         Button(action: action) {
             VStack(spacing: 6) {
-                Hop(beat: beat, rise: size * 0.16) {
+                Hop(beat: hops, rise: size * 0.16, delay: delay) {
                     Sparrow(color: .speaker(uid, scarf: true), size: size, singing: singing,
                             happy: hovered, facingLeft: facingLeft, alive: true)
                 }.padding(.top, 4)
@@ -139,6 +160,7 @@ private struct Perch: View {
                     } else if singing || hovered {
                         Image(systemName: hovered ? "pencil" : "waveform")
                             .font(.system(size: 13, weight: .semibold)).foregroundStyle(color)
+                            .symbolEffect(.variableColor.iterative, options: .repeating, isActive: singing && !hovered && !still && watched)
                             .frame(width: 16, height: 16)
                     } else {
                         Circle().stroke(color.opacity(0.17), lineWidth: 2.5)
@@ -156,6 +178,8 @@ private struct Perch: View {
                     }
                     Text(percent).font(.display(12, weight: .medium)).monospacedDigit().fixedSize()
                         .foregroundStyle(Color.secondaryInk)
+                        .contentTransition(.numericText(value: share))
+                        .animation(still || !onScreen ? nil : .snappy(duration: 0.3), value: percent)
                 }
                 .padding(.horizontal, automatic ? 5 : 10).frame(height: 28)
                 .background {
@@ -169,6 +193,11 @@ private struct Perch: View {
             }.frame(maxWidth: .infinity).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // A hop drawn for a window nobody sees keeps the processor busy for nothing, and much
+        // of a meeting is spent behind other windows. Uncovering the window starts none.
+        .onChange(of: beat) { _, _ in
+            if onScreen { hops += 1 }
+        }
         .help(hint)
         .accessibilityLabel(spoken)
         .accessibilityHint(L("이름을 바꿉니다", "Changes the name"))
@@ -224,7 +253,9 @@ private struct Ribbon: View {
     let folded: Bool
     let jump: (Int) -> Void
     @ViewState private var hover: CGPoint?
+    @GestureState private var scrub: CGPoint?
     @ViewState private var keyboardPreview: Int?
+    @ViewState private var scrubbed = 0
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -237,8 +268,8 @@ private struct Ribbon: View {
                     .overlay { bookmarks }
                     .overlay { Playhead(player: player, duration: Double(length) / 1_000) }
                     .overlay {
-                        if let hover, let index = index(at: hover, width: width) {
-                            detail(index: index, x: hover.x, width: width)
+                        if let point = scrub ?? hover, let index = index(at: point, width: width) {
+                            detail(index: index, x: point.x, width: width)
                         } else if let index = keyboardPreview, cursor == index, meeting.rows.indices.contains(index) {
                             detail(index: index, x: CGFloat(meeting.rows[index].start) / CGFloat(length) * width, width: width)
                         }
@@ -252,13 +283,20 @@ private struct Ribbon: View {
                         case .ended: hover = nil
                         }
                     }
-                    .onTapGesture { point in
-                        if let index = index(at: point, width: width) {
-                            hover = nil
-                            keyboardPreview = nil
+                    // Click to go to a remark, or keep the button down and run along the meeting.
+                    .gesture(DragGesture(minimumDistance: 0).updating($scrub) { drag, point, _ in
+                        // The preview follows the drag, and goes when it ends or is called off.
+                        point = drag.translation == .zero ? nil : CGPoint(x: min(width, max(0, drag.location.x)), y: drag.location.y)
+                    }.onChanged { drag in
+                        let point = CGPoint(x: min(width, max(0, drag.location.x)), y: drag.location.y)
+                        keyboardPreview = nil
+                        hover = nil
+                        if let index = index(at: point, width: width), index != cursor || drag.translation == .zero {
+                            scrubbed += 1
                             jump(index)
                         }
-                    }
+                    })
+                    .sensoryFeedback(.alignment, trigger: scrubbed)
             }
             Text(length < 3_600_000 ? String(timestamp(length).suffix(5)) : timestamp(length))
         }
