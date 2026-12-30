@@ -16,7 +16,7 @@ An app for Apple silicon Macs that records a meeting with one microphone and wri
 
 ### Get started
 
-1. Quit any earlier version with **⌘Q**, then open **Sparrow Hopping.app**. To use it on another Mac, copy **Sparrow Hopping-macOS.zip**, unzip it and open the app inside. If macOS blocks it, see [Opening it on another Mac](#opening-it-on-another-mac).
+1. Download [**Sparrow-Hopping-macOS.zip**](https://github.com/ledzpl/Sparrow-Hopping/releases/latest/download/Sparrow-Hopping-macOS.zip) (1.9 GB) and unzip it. Quit any earlier version with **⌘Q**, move **Sparrow Hopping.app** to Applications and open it. If macOS blocks it, see [Opening it on another Mac](#opening-it-on-another-mac).
 2. Choose the meeting room microphone under **Microphone** on the start screen and place it in the middle of the table. Let everyone know you are recording.
 3. Under **Language**, choose the language used most in the meeting. Click **Start Meeting** and allow microphone access the first time. Recording starts right away, and once the speech engine has loaded, text appears from the first words. Leave **Max people** on **Auto** unless you know the most people who will attend.
 4. Each sparrow on the wire is a participant. Click one, such as **Speaker 1**, to enter a name. It applies to everything that speaker said in this meeting. Hover over a sparrow to highlight that person’s remarks in the transcript and on the timeline.
@@ -82,7 +82,7 @@ If there is no **Open Anyway** button on a work Mac, your organization may not a
 
 ### 바로 실행하기
 
-1. 이전 버전이 실행 중이면 **⌘Q**로 종료합니다. 이 폴더의 **Sparrow Hopping.app**을 엽니다. 다른 위치로 옮길 때는 **Sparrow Hopping-macOS.zip** 하나를 복사한 뒤 압축을 풀어 나온 앱을 엽니다. macOS가 실행을 막으면 [다른 Mac에서 처음 열기](#다른-mac에서-처음-열기)를 따르세요.
+1. [**Sparrow-Hopping-macOS.zip**](https://github.com/ledzpl/Sparrow-Hopping/releases/latest/download/Sparrow-Hopping-macOS.zip) (1.9 GB)을 내려받아 압축을 풉니다. 이전 버전이 실행 중이면 **⌘Q**로 종료하고, **Sparrow Hopping.app**을 응용 프로그램 폴더로 옮겨 엽니다. macOS가 실행을 막으면 [다른 Mac에서 처음 열기](#다른-mac에서-처음-열기)를 따르세요.
 2. 시작 화면의 **마이크**에서 회의실 마이크를 선택하고 테이블 중앙에 놓습니다. 참석자에게 녹음 사실을 알립니다.
 3. **회의 언어**에서 회의에 가장 많이 쓰는 언어를 고릅니다. **회의 시작**을 누르고, 처음이면 마이크 접근을 허용합니다. 녹음은 바로 시작되고, 음성 엔진이 준비되면 첫 발언부터 표시됩니다. **최대 인원**의 기본값은 **자동**입니다. 인원수 상한을 아는 경우에만 바꿉니다.
 4. 전깃줄에 앉은 참새가 참여자입니다. **화자 1** 같은 참새를 눌러 이름을 입력합니다. 이 회의에서 같은 화자로 분류된 앞뒤 발언에 모두 적용됩니다. 설정에서 **목소리 기억**을 켜면 다음 회의부터 이름을 자동으로 표시합니다.
