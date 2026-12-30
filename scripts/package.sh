@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 app="Sparrow Hopping.app"
-archive="Sparrow Hopping-macOS.zip"
+archive="Sparrow-Hopping-macOS.zip"
 mkdir -p .build
 stage="$(mktemp -d "$PWD/.build/package.XXXXXX")"
 copy="$stage/오프라인 녹음 시험"
