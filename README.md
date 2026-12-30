@@ -1,4 +1,4 @@
-# Sparrow Hopping 0.12.1
+# Sparrow Hopping 0.13.0
 
 [English](#english) · [한국어](#한국어)
 
