@@ -1,4 +1,4 @@
-# Sparrow Hopping 0.12.0 · 내장 구성 요소와 출처
+# Sparrow Hopping 0.12.1 · 내장 구성 요소와 출처
 
 ## 모델
 
