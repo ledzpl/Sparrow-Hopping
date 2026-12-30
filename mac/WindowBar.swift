@@ -37,11 +37,12 @@ private struct BarSurface: ViewModifier {
     @Environment(\.colorScheme) private var scheme
 
     func body(content: Content) -> some View {
-        let edge = scheme == .dark ? 0.18 : 0.60
+        let edge = scheme == .dark ? 0.15 : 0.74
+        let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
         content.background {
-            Capsule().fill(Color.panel.opacity(opaque || contrast == .increased ? 1 : 0.78))
-                .overlay(Capsule().strokeBorder(contrast == .increased ? Color.ink : Color.white.opacity(edge)))
-                .shadow(color: .black.opacity(0.07), radius: 3, y: 1)
+            shape.fill(Color.panel.opacity(opaque || contrast == .increased ? 1 : 0.70))
+                .overlay(shape.strokeBorder(contrast == .increased ? Color.ink : Color.white.opacity(edge)))
+                .shadow(color: .black.opacity(0.055), radius: 5, y: 2)
         }
     }
 }
@@ -55,7 +56,7 @@ struct BarButton: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var still
 
     func makeBody(configuration: Configuration) -> some View {
-        let shape = Capsule()
+        let shape = RoundedRectangle(cornerRadius: grouped ? 11 : 13, style: .continuous)
         let label = Group {
             if iconOnly { configuration.label.labelStyle(.iconOnly) }
             else { configuration.label }

@@ -174,6 +174,8 @@ private final class SnapshotWindow: MeetingWindow {
         try snapshot(MainView(session: session), "idle-dark-split", split, dark: true)
         try snapshot(MainView(session: session), "idle-letterbox", NSSize(width: 1440, height: 540))
         try snapshot(MainView(session: session), "idle-mid", NSSize(width: 790, height: 630))
+        try snapshot(MainView(session: session), "idle-stacked", NSSize(width: 909, height: 635))
+        try snapshot(MainView(session: session), "idle-inline", NSSize(width: 910, height: 540))
         let absent = Session(runtime, readInputs: { (nil, []) })
         absent.phase = .idle
         try snapshot(MainView(session: absent), "idle-absent", split)
@@ -303,6 +305,7 @@ private final class SnapshotWindow: MeetingWindow {
         try snapshot(MainView(session: archive), "library-filtered", standard, search: L("입구", "entrance"))
         try snapshot(MainView(session: archive), "library-not-found", split, search: L("박물관", "museum"))
         try snapshot(MainView(session: archive), "library-dark", standard, dark: true)
+        try snapshot(MainView(session: archive), "library-contrast", split, contrast: true)
         try snapshot(MainView(session: archive), "library-split", split)
         try snapshot(MainView(session: archive), "library-dark-split", split, dark: true)
         try Data("damaged".utf8).write(to: folder.appendingPathComponent("\(UUID().uuidString).meeting"))
@@ -325,8 +328,8 @@ private final class SnapshotWindow: MeetingWindow {
                 ForEach(0..<3, id: \.self) { i in
                     let row = Speech(start: i * 4000, end: i * 4000 + 3000, speaker: "s\(i + 1)", text: Meeting.sample.rows[i].text,
                                      overlap: i != 1, pending: i != 0)
-                    SpeechLine(row: row, number: i + 1, name: Meeting.sample.name(row.speaker), continues: false, marked: false, canEdit: false,
-                               rename: {}, correct: {})
+                    SpeechLine(row: row, number: i + 1, name: Meeting.sample.name(row.speaker), continues: false, marked: false,
+                               first: i == 0, last: i == 2)
                 }
             }.padding(12).background(Color.canvas), dark ? "signs-dark" : "signs", NSSize(width: 620, height: 260), dark: dark)
         }

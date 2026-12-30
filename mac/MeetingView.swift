@@ -43,7 +43,11 @@ struct MeetingView: View {
             // Reserve the dock's real height, including longer localized messages.
             if session.phase != .idle { Dock(session: session, follow: $follow) }
         }
-        .foregroundStyle(Color.ink).background(Color.canvas)
+        .foregroundStyle(Color.ink)
+        .background {
+            if session.meeting.rows.isEmpty { Sky() }
+        }
+        .background(Color.canvas)
         .animation(still ? nil : .easeOut(duration: 0.22), value: session.meeting.rows.isEmpty)
         .sheet(item: $editing) { choice in Editor(session: session, choice: choice) }
         .onReceive(NotificationCenter.default.publisher(for: AppMenu.toggleSpeakers)) { _ in
@@ -194,10 +198,12 @@ struct MeetingView: View {
                                    continues: index > 0 && snapshot.rows[index - 1].speaker == row.speaker,
                                    marked: target == index || (session.phase == .live && follow && index == snapshot.rows.count - 1), heard: session.playingRow == index,
                                    size: readingSize, query: query, related: row.speaker == hoveredSpeaker,
-                                   canEdit: session.phase == .finished,
+                                   first: index == 0, last: index == snapshot.rows.count - 1,
                                    play: session.phase == .finished && session.hasRecording ? { session.play(from: row.start) } : nil,
                                    rename: { editing = EditorChoice(uid: row.speaker) },
-                                   correct: { editing = EditorChoice(uid: row.speaker, index: index, speech: row) })
+                                   correct: session.phase == .finished ? {
+                                       editing = EditorChoice(uid: row.speaker, index: index, speech: row)
+                                   } : nil)
                             .id(index)
                     }
                     Color.clear.frame(height: 12).id("latest")

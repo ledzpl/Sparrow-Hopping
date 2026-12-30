@@ -19,16 +19,16 @@ struct Flock: View {
         let people = meeting.participants
         let heard = session.playingRow.flatMap { meeting.rows.indices.contains($0) ? meeting.rows[$0] : nil }
         let latest = session.phase == .live ? meeting.rows.last.flatMap { session.through - $0.end < 4_000 ? $0.speaker : nil } : heard?.speaker
-        let size: CGFloat = layout.short ? 50 : 72
+        let size: CGFloat = layout.short ? 52 : 76
         let share = meeting.speakingShare
         VStack(spacing: 4) {
             if !folded && !people.isEmpty {
                 GeometryReader { area in
-                    let minimum: CGFloat = 138
+                    let minimum: CGFloat = 146
                     let crowded = CGFloat(people.count) * minimum > area.size.width
                     let space = max(1, area.size.width - (crowded ? 96 : 0))
                     let count = min(people.count, max(1, Int(space / minimum)))
-                    let width = min(182, space / CGFloat(count))
+                    let width = min(186, space / CGFloat(count))
                     ZStack(alignment: .top) {
                         PenWire().offset(y: size - 2)
                         HStack(spacing: 4) {
@@ -63,7 +63,7 @@ struct Flock: View {
                     .font(.system(size: 14, weight: .medium)).frame(height: 56)
             }
             Ribbon(meeting: meeting, length: max(1, session.through, meeting.rows.last?.end ?? 0),
-                   player: session.player, cursor: selected, matches: matches, highlighted: hovered, jump: jump)
+                   player: session.player, cursor: selected, matches: matches, highlighted: hovered, folded: folded, jump: jump)
                 .frame(maxWidth: 852).padding(.horizontal, layout.narrow ? 26 : 46)
         }
         .padding(.top, folded ? 4 : 0).padding(.bottom, 6)
@@ -73,7 +73,8 @@ struct Flock: View {
                 LinearGradient(colors: [.raised, .canvas], startPoint: .top, endPoint: .bottom)
                     .padding(.top, -windowBarHeight).allowsHitTesting(false)
             } else {
-                Sky(compact: true).padding(.top, -windowBarHeight)
+                Sky(style: .ribbon, hour: session.opened ? session.started.map { Calendar.current.component(.hour, from: $0) } : nil)
+                    .padding(.top, -windowBarHeight)
             }
         }
     }
@@ -105,6 +106,8 @@ private struct Perch: View {
     let hovered: Bool
     let action: () -> Void
     @Environment(\.accessibilityDifferentiateWithoutColor) private var distinguish
+    @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.colorSchemeContrast) private var contrast
 
     private var percent: String { "\(Int((share * 100).rounded()))%" }
 
@@ -129,15 +132,22 @@ private struct Perch: View {
                     Sparrow(color: .speaker(uid, scarf: true), size: size, singing: singing,
                             happy: hovered, facingLeft: facingLeft, alive: true)
                 }.padding(.top, 4)
-                HStack(spacing: 5) {
+                HStack(spacing: 6) {
                     if distinguish, let number {
                         Text("\(number)").font(.display(11)).monospacedDigit().foregroundStyle(color)
-                            .frame(width: 18, height: 18).background(color.opacity(0.12), in: Circle())
+                            .frame(width: 18, height: 18).background(color.opacity(0.09), in: Circle())
                     } else if singing || hovered {
                         Image(systemName: hovered ? "pencil" : "waveform")
-                            .font(.system(size: 12, weight: .bold)).foregroundStyle(color)
+                            .font(.system(size: 13, weight: .semibold)).foregroundStyle(color)
+                            .frame(width: 16, height: 16)
                     } else {
-                        Circle().fill(Color.speaker(uid, scarf: true)).frame(width: 7, height: 7)
+                        Circle().stroke(color.opacity(0.17), lineWidth: 2.5)
+                            .overlay {
+                                Circle().trim(from: 0, to: share)
+                                    .stroke(color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                                    .rotationEffect(.degrees(-90))
+                            }
+                            .frame(width: 12, height: 12).padding(2)
                     }
                     Text(name).font(.system(size: 14, weight: .semibold)).lineLimit(1)
                         .foregroundStyle((hovered || singing) ? color : Color.ink)
@@ -147,10 +157,15 @@ private struct Perch: View {
                     Text(percent).font(.display(12, weight: .medium)).monospacedDigit().fixedSize()
                         .foregroundStyle(Color.secondaryInk)
                 }
-                .padding(.horizontal, automatic ? 6 : 10).frame(height: 28)
-                .background(color.opacity(singing || hovered ? 0.08 : 0), in: Capsule())
-                .background(Color.panel.opacity(singing || hovered ? 0.94 : 0.52), in: Capsule())
-                .overlay(Capsule().strokeBorder(color.opacity(singing || hovered ? 0.30 : 0)))
+                .padding(.horizontal, automatic ? 5 : 10).frame(height: 28)
+                .background {
+                    let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    if singing || hovered {
+                        shape.fill(Color.panel).overlay(shape.fill(color.opacity(0.075)))
+                            .overlay(shape.strokeBorder(color.opacity(contrast == .increased ? 1 : 0.28)))
+                    }
+                }
+                .animation(still ? nil : .easeOut(duration: 0.16), value: hovered)
             }.frame(maxWidth: .infinity).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -164,7 +179,7 @@ private struct Perch: View {
 struct SpeechStrip: View {
     let rows: [Speech]
     let length: Int
-    var height: CGFloat = 11
+    var height: CGFloat = 9
     var highlighted: String?
     @Environment(\.accessibilityDifferentiateWithoutColor) private var distinguish
 
@@ -176,10 +191,10 @@ struct SpeechStrip: View {
                 let w = max(1, CGFloat(row.end - row.start) * scale - (height > 6 ? 2 : 1))
                 let y = row.overlap ? size.height / 2 : 0
                 let rect = CGRect(x: x, y: y, width: w, height: size.height - y)
-                let area = Path(roundedRect: rect, cornerRadius: min(3, w / 2))
+                let area = Path(roundedRect: rect, cornerRadius: min(rect.height / 2, w / 2))
                 let accent = Color.speaker(row.speaker, scarf: true)
                 let visible = highlighted == nil || row.speaker == highlighted
-                context.fill(area, with: .color(accent.opacity(visible ? 1 : 0.28)))
+                context.fill(area, with: .color(accent.opacity(visible ? 1 : 0.23)))
                 if row.speaker == highlighted {
                     context.stroke(area, with: .color(.speaker(row.speaker)), lineWidth: 2)
                 }
@@ -194,7 +209,7 @@ struct SpeechStrip: View {
                 }
             }
         }
-        .frame(height: height).background(Color.ink.opacity(0.065)).clipShape(RoundedRectangle(cornerRadius: height / 3))
+        .frame(height: height).background(Color.ink.opacity(0.065)).clipShape(Capsule())
         .accessibilityHidden(true)
     }
 }
@@ -206,8 +221,10 @@ private struct Ribbon: View {
     let cursor: Int?
     let matches: [Int]
     let highlighted: String?
+    let folded: Bool
     let jump: (Int) -> Void
     @ViewState private var hover: CGPoint?
+    @ViewState private var keyboardPreview: Int?
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -222,19 +239,23 @@ private struct Ribbon: View {
                     .overlay {
                         if let hover, let index = index(at: hover, width: width) {
                             detail(index: index, x: hover.x, width: width)
-                        } else if focused, let cursor, meeting.rows.indices.contains(cursor) {
-                            detail(index: cursor, x: CGFloat(meeting.rows[cursor].start) / CGFloat(length) * width, width: width)
+                        } else if let index = keyboardPreview, cursor == index, meeting.rows.indices.contains(index) {
+                            detail(index: index, x: CGFloat(meeting.rows[index].start) / CGFloat(length) * width, width: width)
                         }
                     }
                     .contentShape(Rectangle())
                     .onContinuousHover { phase in
                         switch phase {
-                        case .active(let point): hover = point
+                        case .active(let point):
+                            keyboardPreview = nil
+                            hover = point
                         case .ended: hover = nil
                         }
                     }
                     .onTapGesture { point in
                         if let index = index(at: point, width: width) {
+                            hover = nil
+                            keyboardPreview = nil
                             jump(index)
                         }
                     }
@@ -246,10 +267,19 @@ private struct Ribbon: View {
         .onMoveCommand { direction in
             if direction == .left || direction == .right { move(direction == .left ? -1 : 1) }
         }
-        .help(L("발언을 가리켜 화자와 시각을 확인하고 누르면 해당 발언으로 이동합니다.", "Point to see who spoke and when. Click to jump to that remark."))
+        .onChange(of: focused) { _, focused in
+            if !focused { keyboardPreview = nil }
+        }
+        .task(id: keyboardPreview) {
+            // A keyboard selection persists, but its preview must clear the search bar.
+            guard keyboardPreview != nil else { return }
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { keyboardPreview = nil }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L("발언 시간대", "Speaker timeline"))
         .accessibilityValue(voiceOverValue)
+        .accessibilityHint(L("이전 또는 다음 발언으로 이동합니다.", "Moves to the previous or next remark."))
         .accessibilityAdjustableAction { direction in move(direction == .increment ? 1 : -1) }
     }
 
@@ -263,7 +293,7 @@ private struct Ribbon: View {
                     let time = (Double(row.start) + Double(row.end)) / 2
                     return max(3, min(size.width - 3, time / Double(length) * size.width))
                 }
-                let y = size.height / 2 + 9.5
+                let y = size.height / 2 + 9
                 let selected = cursor.flatMap { meeting.rows.indices.contains($0) ? center($0) : nil }
                 var previous: CGFloat = -7
                 for index in matches where meeting.rows.indices.contains(index) {
@@ -300,20 +330,31 @@ private struct Ribbon: View {
     private func move(_ step: Int) {
         guard !meeting.rows.isEmpty else { return }
         let next = min(meeting.rows.count - 1, max(0, (cursor ?? (step > 0 ? -1 : meeting.rows.count)) + step))
+        hover = nil
+        keyboardPreview = next
         jump(next)
     }
 
+    /// Stay clear of the title bar when the birds are hidden.
     private func detail(index: Int, x: CGFloat, width: CGFloat) -> some View {
         let row = meeting.rows[index]
+        let cardWidth = min(252, width)
+        let middle = min(width - cardWidth / 2, max(cardWidth / 2, x))
         return ZStack {
             Capsule().fill(Color.ink).frame(width: 2, height: 17).position(x: x, y: 14)
-            HStack(spacing: 7) {
-                Circle().fill(Color.speaker(row.speaker, scarf: true)).frame(width: 8, height: 8)
-                Text(meeting.name(row.speaker)).lineLimit(1)
-                Text(timestamp(row.start)).fixedSize()
-            }.foregroundStyle(Color.canvas).padding(.horizontal, 11).frame(height: 27)
-                .background(Color.ink, in: Capsule()).frame(maxWidth: 200)
-                .position(x: min(width - 100, max(100, x)), y: -12)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 6) {
+                    Circle().fill(Color.speaker(row.speaker, scarf: true)).frame(width: 8, height: 8)
+                    Text(meeting.name(row.speaker)).fontWeight(.semibold).lineLimit(1)
+                    Spacer(minLength: 3)
+                    Text(timestamp(row.start)).fixedSize().foregroundStyle(Color.secondaryInk)
+                }
+                Text(row.text).lineLimit(1).font(.system(size: 13))
+            }
+            .foregroundStyle(Color.ink).padding(.horizontal, 13).frame(width: cardWidth, height: 58)
+            .modifier(Surface(radius: 14))
+            .shadow(color: .black.opacity(0.10), radius: 9, y: 3)
+            .position(x: middle, y: folded ? 59 : -31)
         }.allowsHitTesting(false)
     }
 }

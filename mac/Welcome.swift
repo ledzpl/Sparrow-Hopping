@@ -12,10 +12,15 @@ struct Welcome: View {
             let advice = idle ? session.inputAdvice : nil
             let alert = !session.error.isEmpty || !session.recovered.isEmpty || advice != nil
             let height = area.size.height + windowBarHeight
-            let short = height < 630
-            let reserve: CGFloat = idle ? (short ? 265 : 324) : 139
-            let heading = max(short ? 193 : 226, min(height * (idle ? 0.49 : 0.57), height - reserve - (alert ? 65 : 0)))
-            let gap: CGFloat = short ? 58 : 78
+            // Allow an extra row for Start when the window is too narrow
+            // for a microphone name and all three choices alongside it.
+            let stacked = area.size.width < 910
+            let short = height < 635
+            let controlHeight: CGFloat = stacked ? (short ? 272 : 340) : (short ? 230 : 274)
+            let reserved = (idle ? controlHeight : 147) + (alert ? 60 : 0)
+            let fraction: CGFloat = idle ? (stacked ? 0.50 : 0.53) : 0.57
+            let heading = max(short ? 174 : 216, min(height * fraction, height - reserved))
+            let gap: CGFloat = short ? 57 : min(99, height * 0.114)
 
             ScrollView {
                 VStack(spacing: 0) {
@@ -23,14 +28,23 @@ struct Welcome: View {
                                 beat: greeting, clearance: gap)
                         .frame(height: heading - windowBarHeight)
                     Text(title)
-                        .font(.display(short ? 30 : 38, weight: .bold)).tracking(Language.korean ? -0.9 : -0.55)
+                        .font(.display(short ? 29 : 36)).tracking(Language.korean ? -0.85 : -0.45)
                         .multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
-                    Text(detail).font(.system(size: short ? 14 : 16, weight: .medium))
+                    Text(detail).font(.system(size: short ? 14 : 16))
                         .multilineTextAlignment(.center).lineSpacing(4).foregroundStyle(Color.secondaryInk)
                         .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 660)
-                        .padding(.horizontal, 25).padding(.top, short ? 7 : 11)
+                        .padding(.horizontal, 25).padding(.top, short ? 8 : 12)
                     if idle {
-                        InputChoices(session: session, short: short).padding(.top, alert || short ? 18 : 30)
+                        let controls = stacked ? AnyLayout(VStackLayout(spacing: short ? 10 : 16))
+                                               : AnyLayout(HStackLayout(spacing: 9))
+                        controls {
+                            InputChoices(session: session, short: short)
+                            startButton(stacked: stacked)
+                        }
+                        .padding(stacked && !short ? 14 : 10)
+                        .frame(maxWidth: stacked ? 655 : 880)
+                        .modifier(Surface(radius: stacked && !short ? 30 : 26, floating: true))
+                        .padding(.horizontal, 22).padding(.top, short ? 18 : 34)
                         if let advice {
                             Label(advice, systemImage: "exclamationmark.triangle.fill")
                                 .font(.system(size: 13, weight: .medium)).lineSpacing(2)
@@ -46,17 +60,13 @@ struct Welcome: View {
                             .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 24).padding(.top, 12)
                     }
                     if idle {
-                        startButton.padding(.top, alert || short ? 16 : 27)
-                        Spacer(minLength: short ? 6 : 16)
-                        LocalOnly(expanded: true).padding(.bottom, short ? 12 : 22)
+                        LocalOnly(expanded: true).padding(.top, short ? 11 : 25)
                     }
                 }
+                .padding(.bottom, 12)
                 .frame(maxWidth: .infinity, minHeight: area.size.height, alignment: .top)
             }
             .scrollBounceBehavior(.basedOnSize)
-            .background(alignment: .top) {
-                Sky().frame(height: (heading - gap) * 1.58).offset(y: -windowBarHeight)
-            }
             .animation(still ? nil : .easeInOut(duration: 0.32), value: idle)
         }
         .onAppear { session.refreshInputs() }
@@ -68,22 +78,28 @@ struct Welcome: View {
         }
     }
 
-    private var startButton: some View {
+    private func startButton(stacked: Bool) -> some View {
         Button { session.start() } label: {
             HStack(spacing: 11) {
-                Image(systemName: "mic.fill").font(.system(size: 19, weight: .medium))
+                Image(systemName: "waveform").font(.system(size: 18, weight: .semibold))
                 Text(L("회의 시작", "Start Meeting"))
-                Text("⌘R").font(.display(12, weight: .semibold)).padding(.horizontal, 7).frame(height: 23)
-                    .background(Color.onPine.opacity(0.15), in: RoundedRectangle(cornerRadius: 7))
-                    .padding(.leading, 7).accessibilityHidden(true)
+                if !stacked { shortcut }
             }
+            .frame(maxWidth: stacked ? .infinity : nil)
+            .overlay(alignment: .trailing) { if stacked { shortcut } }
         }
-        .buttonStyle(Action(large: true))
+        .buttonStyle(Action(large: true)).fixedSize(horizontal: !stacked, vertical: true)
         .onHover { over in
             if over && !still { greeting += 1 }
         }
         .accessibilityLabel(L("회의 시작", "Start Meeting"))
         .help(L("회의 시작 ⌘R", "Start meeting ⌘R"))
+    }
+
+    private var shortcut: some View {
+        Text("⌘R").font(.display(12, weight: .semibold)).padding(.horizontal, 7).frame(height: 23)
+            .background(Color.onPine.opacity(0.15), in: RoundedRectangle(cornerRadius: 7))
+            .padding(.leading, 2).accessibilityHidden(true)
     }
 
     private var title: String {
@@ -131,7 +147,7 @@ private struct InputChoices: View {
             } label: {
                 Choice(symbol: "mic.fill", tint: .leaf, label: L("마이크", "Microphone"), value: mic, short: short)
             }
-            .help(mic).frame(maxWidth: 302)
+            .help(mic).frame(maxWidth: .infinity)
             Rule(vertical: true).frame(height: 32)
             Menu {
                 Picker(L("회의 언어", "Spoken language"), selection: $session.language) {
@@ -142,7 +158,7 @@ private struct InputChoices: View {
             } label: {
                 Choice(symbol: "globe", tint: .speaker("s1"), label: L("회의 언어", "Language"),
                        value: SpeechLanguage.name(session.language), short: short)
-            }.frame(width: layout.narrow ? 155 : 180)
+            }.frame(width: layout.narrow ? 143 : 171)
                 .help(L("가장 많이 쓰는 언어를 고르세요. 짧은 말은 자동 감지보다 정확합니다.",
                         "Choose the language spoken most. Short remarks come out better than with detection."))
             Rule(vertical: true).frame(height: 32)
@@ -155,11 +171,10 @@ private struct InputChoices: View {
             } label: {
                 Choice(symbol: "person.2.fill", tint: .speaker("s3"), label: L("최대 인원", "Max people"),
                        value: session.limit == 0 ? L("자동", "Auto") : L("\(session.limit)명", "\(session.limit)"), short: short)
-            }.frame(width: layout.narrow ? 144 : 175)
+            }.frame(width: layout.narrow ? 138 : 170)
                 .help(L("참석 인원의 상한을 아는 경우에만 바꾸세요.", "Change this only if you know the most people who will attend."))
         }
         .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain)
-        .padding(6).frame(maxWidth: 671).modifier(Surface(radius: 24, floating: true)).padding(.horizontal, 18)
     }
 
     private var mic: String {
@@ -182,22 +197,24 @@ private struct Choice: View {
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
-        let side: CGFloat = layout.narrow ? 29 : 38
-        HStack(spacing: layout.narrow ? 6 : 10) {
-            Image(systemName: symbol).font(.system(size: side * 0.46, weight: .medium))
-                .foregroundStyle(tint).frame(width: side, height: side)
-                .background(tint.opacity(hovered ? 0.16 : 0.09), in: Circle()).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
+        HStack(spacing: layout.narrow ? 6 : 9) {
+            Image(systemName: symbol)
+                .font(.system(size: layout.narrow ? 15 : 17, weight: .medium))
+                .symbolRenderingMode(.hierarchical).foregroundStyle(tint)
+                .frame(width: layout.narrow ? 28 : 34, height: layout.narrow ? 28 : 34)
+                .background(tint.opacity(0.085), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
                 Text(label).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.secondaryInk)
                     .lineLimit(1).minimumScaleFactor(0.9)
                 Text(value).font(.system(size: layout.narrow ? 14 : 15, weight: .semibold))
                     .lineLimit(1).minimumScaleFactor(0.88).truncationMode(.middle)
             }.frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold))
+            Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(hovered ? tint : Color.secondaryInk).accessibilityHidden(true)
         }
-        .padding(.horizontal, layout.narrow ? 8 : 16).frame(height: short ? 50 : 61).frame(maxWidth: .infinity)
-        .background(hovered ? tint.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: 18))
+        .padding(.horizontal, layout.narrow ? 9 : 13).frame(height: short ? 50 : 58)
+        .background(hovered ? tint.opacity(0.07) : .clear, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
         .contentShape(Rectangle()).onHover { hovered = $0 }
         .animation(still ? nil : .easeOut(duration: 0.14), value: hovered)
         .accessibilityElement(children: .ignore).accessibilityLabel(label).accessibilityValue(value)

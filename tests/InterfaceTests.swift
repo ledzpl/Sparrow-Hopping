@@ -33,12 +33,16 @@ import SwiftUI
                 let ratio = (max(x, y) + 0.05) / (min(x, y) + 0.05)
                 precondition(ratio >= 4.5, "Low contrast in \(scheme) mode: \(a) against \(backdrop), \(ratio)")
             }
-            for color in [Color.ink, .secondaryInk, .leaf, .stopRed, .caution] { check(color, .canvas) }
+            for color in [Color.ink, .secondaryInk, .leaf, .stopRed, .caution] {
+                check(color, .canvas)
+                check(color, .panel)
+            }
             check(.onPine, .pine)
             check(.white, .recordRed)
             check(.ink, .searchMark)
             for id in 1...16 {
                 check(.speaker("s\(id)"), .panel)
+                check(.speaker("s\(id)"), .panel, highlight: 0.075)
                 check(.speaker("s\(id)"), .canvas, highlight: 0.105)
             }
         }

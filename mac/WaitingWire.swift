@@ -42,7 +42,7 @@ struct WaitingWire: View {
                         } else if hover == i {
                             hover = nil
                         }
-                    }.position(x: x, y: y - size / 2)
+                    }.position(x: x, y: y - size / 2 + size * 0.013)
                     if !shown.isEmpty {
                         Text(shown[i]).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                             .foregroundStyle(Color.ink).padding(.horizontal, 9).frame(height: 24)

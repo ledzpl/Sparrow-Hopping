@@ -11,24 +11,27 @@ struct Dock: View {
             if session.phase == .finished && session.hasRecording {
                 PlayerBar(session: session, player: session.player, savedState: state, note: footnote)
             } else {
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 2) {
                     Elapsed(clock: session.clock)
-                    HStack(spacing: 6) {
-                        if session.phase == .live { Circle().fill(Color.recordRed).frame(width: 7, height: 7) }
+                    HStack(spacing: 5) {
+                        if session.phase == .live {
+                            Circle().fill(Color.recordRed).frame(width: 7, height: 7).padding(3)
+                                .background(Color.recordRed.opacity(0.14), in: Circle()).accessibilityHidden(true)
+                        }
                         if session.phase == .finished && session.keeping == .saved {
                             Image(systemName: "lock.fill").font(.system(size: 10)).foregroundStyle(Color.leaf)
                         }
                         Text(state).foregroundStyle(session.phase == .live ? Color.stopRed : Color.secondaryInk)
                     }.font(.system(size: 12, weight: .medium))
                 }.fixedSize().accessibilityElement(children: .combine)
-                Rule(vertical: true).frame(height: 38)
+                Rule(vertical: true).frame(height: 40)
                 middle.frame(maxWidth: .infinity, alignment: .leading)
             }
             controls.fixedSize()
         }
-        .padding(.leading, layout.narrow ? 16 : 22).padding(.trailing, 16).padding(.vertical, 12)
-        .frame(minHeight: layout.short ? 72 : 80).frame(maxWidth: 880)
-        .modifier(Surface(radius: 26, floating: true))
+        .padding(.leading, layout.narrow ? 14 : 20).padding(.trailing, layout.narrow ? 12 : 16).padding(.vertical, 11)
+        .frame(minHeight: layout.short ? 71 : 82).frame(maxWidth: 880)
+        .modifier(Surface(radius: 25, floating: true))
         .padding(.horizontal, layout.narrow ? 12 : 32).padding(.top, 8).padding(.bottom, layout.short ? 12 : 18)
     }
 
@@ -54,7 +57,7 @@ struct Dock: View {
     @ViewBuilder private var middle: some View {
         switch session.phase {
         case .live:
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 14) {
                     Meter(clock: session.clock)
                     if !session.meeting.rows.isEmpty {
@@ -158,8 +161,8 @@ struct PlayerBar: View {
                                 .offset(x: player.playing ? 0 : 1)
                         }
                     }
-                    .frame(width: 42, height: 42).foregroundStyle(Color.onPine)
-                    .background(Color.pine.gradient, in: Circle()).contentShape(Circle())
+                    .frame(width: 44, height: 44).foregroundStyle(Color.onPine)
+                    .background(Color.pine, in: Circle()).contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(player.playing ? L("일시 정지", "Pause") : L("녹음 재생", "Play recording"))
@@ -217,11 +220,12 @@ private struct FollowStyle: ToggleStyle {
             Group {
                 if layout.narrow { configuration.label.labelStyle(.iconOnly) }
                 else { configuration.label }
-            }.font(.system(size: 12, weight: .semibold))
+            }.font(.system(size: layout.narrow ? 15 : 12, weight: .semibold))
                 .foregroundStyle(configuration.isOn ? Color.leaf : Color.onPine)
-                .padding(.horizontal, 11).frame(height: 28)
-                .background(configuration.isOn ? Color.leaf.opacity(0.09) : Color.pine, in: Capsule())
-                .contentShape(Capsule())
+                .padding(.horizontal, layout.narrow ? 8 : 11).frame(height: 30)
+                .background(configuration.isOn ? Color.leaf.opacity(0.09) : Color.pine,
+                            in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .contentShape(Rectangle())
         }.buttonStyle(.plain)
     }
 }
@@ -230,8 +234,10 @@ private struct FollowStyle: ToggleStyle {
 
 private struct Elapsed: View {
     @ObservedObject var clock: Clock
+    @Environment(\.windowLayout) private var layout
     var body: some View {
-        Text(timestamp(clock.elapsed)).font(.system(size: 25, weight: .semibold, design: .rounded)).monospacedDigit()
+        Text(timestamp(clock.elapsed)).font(.display(layout.narrow ? 21 : 25, weight: .semibold))
+            .monospacedDigit()
     }
 }
 
@@ -239,19 +245,28 @@ private struct Meter: View {
     @ObservedObject var clock: Clock
     var body: some View {
         Canvas { context, size in
-            let step = size.width / CGFloat(max(clock.meter.count, 1))
-            let width = min(4, step * 0.55)
-            for (i, level) in clock.meter.enumerated() {
-                let h = 3 + min(1, max(0, level)) * 23
+            let samples = clock.meter
+            guard !samples.isEmpty else { return }
+            // Fit the same interval of real input to the available width.
+            // Interpolate rather than stretch the individual bars on wide windows.
+            let count = max(2, Int(size.width / 5))
+            let step = size.width / CGFloat(count)
+            let width = min(3, step * 0.56)
+            for i in 0..<count {
+                let fraction = Double(i) / Double(count - 1)
+                let position = fraction * Double(samples.count - 1)
+                let index = Int(position)
+                let a = samples[index], b = samples[min(index + 1, samples.count - 1)]
+                let level = max(0, min(1, a + (b - a) * (position - Double(index))))
+                let h = width + level * (size.height - width)
                 let x = (CGFloat(i) + 0.5) * step
                 let bar = CGRect(x: x - width / 2, y: (size.height - h) / 2, width: width, height: h)
                 let color: Color = level > 0.95 ? .stopRed : .leaf
-                let energy = 0.35 + min(0.65, level * 1.5)
-                let age = 0.52 + 0.48 * Double(i + 1) / Double(clock.meter.count)
+                let opacity = level > 0.95 ? 1 : (0.44 + 0.56 * fraction) * min(1, 0.4 + level * 1.75)
                 context.fill(Path(roundedRect: bar, cornerRadius: width / 2),
-                             with: .color(color.opacity(energy * age)))
+                             with: .color(color.opacity(opacity)))
             }
-        }.frame(height: 26)
+        }.frame(height: 28)
             .accessibilityElement().accessibilityLabel(L("마이크 입력 세기", "Microphone input level"))
             .accessibilityValue("\(Int((clock.meter.last ?? 0) * 100))%")
     }

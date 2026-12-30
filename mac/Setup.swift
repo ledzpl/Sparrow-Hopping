@@ -3,6 +3,7 @@ import SwiftUI
 struct Setup: View {
     @ObservedObject var session: Session
     @Environment(\.windowLayout) private var layout
+    @Environment(\.accessibilityReduceMotion) private var still
     @ViewState private var managing = false
     @ViewState private var privacy = false
     @ViewState private var consent = false
@@ -21,22 +22,22 @@ struct Setup: View {
             if !layout.short {
                 let names = session.book.enabled ? session.book.people.map(\.name) : []
                 WaitingWire(names: names, clearance: names.isEmpty ? 16 : 39)
-                    .frame(height: names.isEmpty ? 110 : 122)
+                    .frame(height: names.isEmpty ? 99 : 116)
             }
             ScrollView {
-                VStack(spacing: layout.short ? 11 : 15) {
+                VStack(spacing: layout.short ? 10 : 16) {
                     if !session.installed { diagnostics }
                     privacySettings
                     transcriptSettings
                     if session.installed { diagnostics }
                 }
-                .frame(maxWidth: 786).padding(.horizontal, layout.narrow ? 16 : 40)
-                .padding(.top, layout.short ? 11 : 5).padding(.bottom, 20).frame(maxWidth: .infinity)
+                .frame(maxWidth: 810).padding(.horizontal, layout.narrow ? 16 : 40)
+                .padding(.top, layout.short ? 10 : 12).padding(.bottom, 20).frame(maxWidth: .infinity)
             }
             .scrollBounceBehavior(.basedOnSize)
         }
         .foregroundStyle(Color.ink)
-        .background(alignment: .top) { Sky(compact: true).frame(height: layout.short ? 162 : 237) }
+        .background(alignment: .top) { Sky(style: layout.short ? .wash : .ribbon).frame(height: layout.short ? 182 : 219) }
         .background(Color.canvas)
         .sheet(isPresented: $managing) { VoiceList(session: session) }
         .sheet(item: $keySheet) { KeySheet(session: session, mode: $0) }
@@ -60,7 +61,7 @@ struct Setup: View {
         group {
             section("lock.shield.fill", tint: .leaf, L("오프라인 처리와 암호화", "Offline and Encrypted")) {
                 Text(L("이 Mac에서만 음성을 처리하고 전문과 녹음, 목소리 특징은 AES-256으로 암호화합니다.",
-                       "Speech is processed on this Mac. Transcripts, recordings and voice traits are encrypted with AES-256."))
+                       "This Mac processes speech locally and encrypts text, audio and voice traits with AES-256."))
             } control: {
                 Button { privacy = true } label: {
                     Label(L("자세히", "Details"), systemImage: "info.circle")
@@ -87,13 +88,27 @@ struct Setup: View {
     }
 
     private var transcriptSettings: some View {
-        group {
+        let phrase = L("오늘 회의를 시작하겠습니다.", "Let’s start today’s meeting.")
+        return group {
             section("textformat.size", tint: .speaker("s4"), L("전문 글자 크기", "Transcript Text Size")) {
-                Text(L("오늘 회의를 시작하겠습니다.", "Let’s start today’s meeting."))
-                    .font(.system(size: CGFloat(readingSize.rawValue))).foregroundStyle(Color.ink)
+                if layout.short {
+                    Text(phrase).font(.system(size: CGFloat(readingSize.rawValue))).foregroundStyle(Color.ink)
+                }
             } control: {
                 if layout.narrow { textSize.pickerStyle(.menu) }
                 else { textSize.pickerStyle(.segmented) }
+            }
+            if !layout.short {
+                // Reuse the reader itself so the preview also shows the two-line layout.
+                SpeechLine(row: Speech(start: 1000, end: 3100, speaker: "s1", text: phrase),
+                           number: 1, name: L("화자 1", "Speaker 1"), continues: false, marked: false,
+                           size: readingSize)
+                    .disabled(true).allowsHitTesting(false)
+                    .background(Color.canvas, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .animation(still ? nil : .easeOut(duration: 0.16), value: readingSize)
+                    .accessibilityElement(children: .ignore).accessibilityLabel(L("미리보기", "Preview"))
+                    .accessibilityValue(phrase)
+                    .padding(.bottom, 14)
             }
         }
     }
@@ -102,7 +117,7 @@ struct Setup: View {
         group {
             section("cpu", tint: .leaf, L("내장 모델", "Built-in Models")) {
                 Text(L("Cohere Transcribe 2.0이 14개 언어를 받아쓰고 pyannote Community-1이 화자를 구분합니다.",
-                       "Cohere Transcribe 2.0 transcribes speech in 14 languages and pyannote Community-1 distinguishes speakers."))
+                       "Cohere Transcribe 2.0 supports 14 languages. pyannote Community-1 separates speakers."))
                 status
             } control: {
                 if busy {
@@ -190,6 +205,6 @@ struct Setup: View {
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             control().fixedSize()
-        }.padding(.vertical, layout.short ? 11 : 15)
+        }.padding(.vertical, layout.short ? 10 : 14)
     }
 }
