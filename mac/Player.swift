@@ -5,7 +5,7 @@ import Foundation
 final class Player: NSObject, ObservableObject, AVAudioPlayerDelegate {
     @Published private(set) var playing = false
     @Published private(set) var loading = false
-    @Published var time = 0.0
+    @Published private(set) var time = 0.0
     @Published private(set) var length = 0.0
     private var sound: AVAudioPlayer?
     private var timer: Timer?
@@ -27,7 +27,7 @@ final class Player: NSObject, ObservableObject, AVAudioPlayerDelegate {
                 ready.delegate = self
                 self.sound = ready
                 self.length = ready.duration
-                self.begin(start)
+                self.begin(start ?? self.time)
             }
         }
     }
@@ -49,8 +49,14 @@ final class Player: NSObject, ObservableObject, AVAudioPlayerDelegate {
         playing = false
     }
 
+    /// Let the user cue a position before Play without reading or decrypting
+    /// a recording. An explicit timestamp always wins over the queued position.
     func seek(_ to: Double) {
-        guard let sound else { return }
+        guard to.isFinite else { return }
+        guard let sound else {
+            time = max(0, to)
+            return
+        }
         sound.currentTime = max(0, min(to, sound.duration - 0.05))
         time = sound.currentTime
     }

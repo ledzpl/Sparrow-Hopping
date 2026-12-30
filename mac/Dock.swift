@@ -8,22 +8,27 @@ struct Dock: View {
 
     var body: some View {
         HStack(spacing: layout.narrow ? 10 : 18) {
-            VStack(alignment: .leading, spacing: 3) {
-                Elapsed(clock: session.clock)
-                HStack(spacing: 6) {
-                    if session.phase == .live { Circle().fill(Color.recordRed).frame(width: 7, height: 7) }
-                    if session.phase == .finished && session.keeping == .saved {
-                        Image(systemName: "lock.fill").font(.system(size: 10)).foregroundStyle(Color.leaf)
-                    }
-                    Text(state).foregroundStyle(session.phase == .live ? Color.stopRed : Color.secondaryInk)
-                }.font(.system(size: 12, weight: .medium))
-            }.fixedSize().frame(minWidth: 112, alignment: .leading).accessibilityElement(children: .combine)
-            Rule(vertical: true).frame(height: 38)
-            middle.frame(maxWidth: .infinity, alignment: .leading)
+            if session.phase == .finished && session.hasRecording {
+                PlayerBar(session: session, player: session.player, savedState: state, note: footnote)
+            } else {
+                VStack(alignment: .leading, spacing: 3) {
+                    Elapsed(clock: session.clock)
+                    HStack(spacing: 6) {
+                        if session.phase == .live { Circle().fill(Color.recordRed).frame(width: 7, height: 7) }
+                        if session.phase == .finished && session.keeping == .saved {
+                            Image(systemName: "lock.fill").font(.system(size: 10)).foregroundStyle(Color.leaf)
+                        }
+                        Text(state).foregroundStyle(session.phase == .live ? Color.stopRed : Color.secondaryInk)
+                    }.font(.system(size: 12, weight: .medium))
+                }.fixedSize().accessibilityElement(children: .combine)
+                Rule(vertical: true).frame(height: 38)
+                middle.frame(maxWidth: .infinity, alignment: .leading)
+            }
             controls.fixedSize()
         }
-        .padding(.leading, 22).padding(.trailing, 16).padding(.vertical, 12).frame(minHeight: 78)
-        .frame(maxWidth: 868).modifier(Surface(radius: 26, floating: true))
+        .padding(.leading, layout.narrow ? 16 : 22).padding(.trailing, 16).padding(.vertical, 12)
+        .frame(minHeight: layout.short ? 72 : 80).frame(maxWidth: 880)
+        .modifier(Surface(radius: 26, floating: true))
         .padding(.horizontal, layout.narrow ? 12 : 32).padding(.top, 8).padding(.bottom, layout.short ? 12 : 18)
     }
 
@@ -54,7 +59,7 @@ struct Dock: View {
                     Meter(clock: session.clock)
                     if !session.meeting.rows.isEmpty {
                         Toggle(isOn: $follow) {
-                            Label(follow ? L("최신 발언 따라가는 중", "Following latest") : L("최신 발언으로", "Follow latest"),
+                            Label(follow ? L("실시간 보기", "Following live") : L("최신 발언으로", "Follow latest"),
                                   systemImage: follow ? "arrow.down.circle.fill" : "arrow.down.to.line")
                         }
                         .toggleStyle(FollowStyle()).fixedSize()
@@ -72,11 +77,6 @@ struct Dock: View {
                 }
                 Note(text: session.notice.isEmpty ? L("전체 녹음을 다시 듣고 있습니다.", "Listening to the whole recording again.") : session.notice)
             }
-        case .finished where session.hasRecording:
-            VStack(alignment: .leading, spacing: 3) {
-                PlayerBar(session: session, player: session.player)
-                if !footnote.isEmpty { Note(text: footnote) }
-            }
         default: Note(text: footnote)
         }
     }
@@ -89,7 +89,8 @@ struct Dock: View {
             let until = timestamp(recording.milliseconds)
             return L("저장 공간이 부족해 녹음은 \(until)까지만 남았습니다.", "Storage ran out, so the recording stops at \(until).")
         }
-        let edit = L("참새를 눌러 이름을, 연필을 눌러 내용을 고치세요.", "Click a sparrow to edit a name, or a pencil to edit text.")
+        let edit = layout.narrow && session.hasRecording ? "" :
+            L("이름을 눌러 화자를, 연필을 눌러 내용을 고치세요.", "Click a name to rename a speaker or a pencil to edit text.")
         return session.meeting.rows.isEmpty ? "" : session.voiceNote ?? edit
     }
 
@@ -112,44 +113,99 @@ struct Dock: View {
         default:
             HStack(spacing: 8) {
                 if session.opened {
-                    Button(L("목록으로", "All Meetings")) { session.closeOpened() }.buttonStyle(Action())
+                    Button { session.closeOpened() } label: {
+                        Label(L("목록으로", "All Meetings"), systemImage: "chevron.left")
+                    }.buttonStyle(Action()).help(L("회의록 보기 ⌘L", "Show meetings ⌘L"))
                 } else {
-                    Button(L("새 회의", "New Meeting")) { session.reset() }
-                        .buttonStyle(Action()).disabled(session.keepingAudio)
+                    Button { session.reset() } label: {
+                        Label(L("새 회의", "New Meeting"), systemImage: "plus")
+                    }.buttonStyle(Action()).disabled(session.keepingAudio)
+                        .help(L("새 회의 ⌘N", "New meeting ⌘N"))
                 }
             }
         }
     }
 }
 
+/// Playback has one time axis. The current position and the duration sit
+/// either side of a real system slider, usable even before the first Play.
 struct PlayerBar: View {
     @ObservedObject var session: Session
     @ObservedObject var player: Player
+    let savedState: String
+    let note: String
+    @Environment(\.windowLayout) private var layout
+
+    private var duration: Double {
+        if player.length > 0 { return player.length }
+        let audio = session.recording
+        let milliseconds = audio?.incomplete == true ? audio?.milliseconds : session.elapsed
+        return max(0.1, Double(milliseconds ?? session.elapsed) / 1_000)
+    }
 
     var body: some View {
-        HStack(spacing: 10) {
-            Button { session.togglePlayback() } label: {
-                Group {
-                    if player.loading { ProgressView().controlSize(.small) } else {
-                        Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.system(size: 14))
+        let limit = duration
+        HStack(spacing: layout.narrow ? 10 : 19) {
+            HStack(spacing: layout.narrow ? 1 : 6) {
+                skip(-10, limit)
+                Button { session.togglePlayback() } label: {
+                    Group {
+                        if player.loading {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Image(systemName: player.playing ? "pause.fill" : "play.fill")
+                                .font(.system(size: 17, weight: .semibold))
+                                .offset(x: player.playing ? 0 : 1)
+                        }
                     }
-                }.frame(width: 32, height: 32).foregroundStyle(Color.leaf).background(Color.leaf.opacity(0.11), in: Circle()).contentShape(Circle())
-            }.buttonStyle(.plain)
+                    .frame(width: 42, height: 42).foregroundStyle(Color.onPine)
+                    .background(Color.pine.gradient, in: Circle()).contentShape(Circle())
+                }
+                .buttonStyle(.plain)
                 .accessibilityLabel(player.playing ? L("일시 정지", "Pause") : L("녹음 재생", "Play recording"))
                 .help(player.playing ? L("일시 정지 ⌘P", "Pause ⌘P") : L("녹음 재생 ⌘P", "Play recording ⌘P"))
-            Slider(value: Binding(get: { player.time }, set: { player.seek($0) }), in: 0...max(player.length, 1))
-                .controlSize(.small).tint(Color.leaf).disabled(player.length == 0)
-                .accessibilityLabel(L("재생 위치", "Playback position"))
-            Text(timestamp(Int(player.time * 1000))).font(.system(size: 12)).monospacedDigit()
-                .foregroundStyle(Color.secondaryInk).fixedSize()
-        }.frame(maxWidth: .infinity)
+                skip(10, limit)
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 10) {
+                    Text(timestamp(Int(player.time * 1000))).foregroundStyle(Color.ink).fixedSize()
+                    Slider(value: Binding(get: { min(player.time, limit) }, set: { player.seek($0) }), in: 0...limit)
+                        .controlSize(.regular).tint(Color.leaf)
+                        .accessibilityLabel(L("재생 위치", "Playback position"))
+                        .accessibilityValue(timestamp(Int(player.time * 1000)))
+                    Text(timestamp(Int(limit * 1000))).foregroundStyle(Color.secondaryInk).fixedSize()
+                }
+                .font(.display(13, weight: .semibold)).monospacedDigit()
+                HStack(spacing: 9) {
+                    if session.keeping == .saved {
+                        Label(savedState, systemImage: "lock.fill").foregroundStyle(Color.leaf).fixedSize()
+                    } else if session.keeping != .none {
+                        Text(savedState).foregroundStyle(session.keeping == .failed ? Color.stopRed : Color.secondaryInk)
+                    }
+                    if !note.isEmpty { Note(text: note) }
+                }.font(.system(size: 12, weight: .medium))
+            }
+        }.disabled(player.loading)
+    }
+
+    private func skip(_ seconds: Int, _ limit: Double) -> some View {
+        let back = seconds < 0
+        let label = back ? L("10초 뒤로", "Back 10 seconds") : L("10초 앞으로", "Forward 10 seconds")
+        return Button {
+            player.seek(min(limit, max(0, player.time + Double(seconds))))
+        } label: {
+            Image(systemName: back ? "gobackward.10" : "goforward.10")
+                .font(.system(size: 19, weight: .medium))
+                .frame(width: 32, height: 36).contentShape(Rectangle())
+        }.buttonStyle(.plain).disabled(back ? player.time <= 0 : player.time >= limit - 0.05)
+            .accessibilityLabel(label).help(label)
     }
 }
 
 struct Note: View {
     let text: String
     var body: some View {
-        Text(text).font(.system(size: 12)).lineSpacing(2).foregroundStyle(Color.secondaryInk).lineLimit(3).help(text)
+        Text(text).font(.system(size: 12)).lineSpacing(2).foregroundStyle(Color.secondaryInk).help(text)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -163,7 +219,7 @@ private struct FollowStyle: ToggleStyle {
                 else { configuration.label }
             }.font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(configuration.isOn ? Color.leaf : Color.onPine)
-                .padding(.horizontal, 10).frame(height: 26)
+                .padding(.horizontal, 11).frame(height: 28)
                 .background(configuration.isOn ? Color.leaf.opacity(0.09) : Color.pine, in: Capsule())
                 .contentShape(Capsule())
         }.buttonStyle(.plain)
@@ -186,12 +242,14 @@ private struct Meter: View {
             let step = size.width / CGFloat(max(clock.meter.count, 1))
             let width = min(4, step * 0.55)
             for (i, level) in clock.meter.enumerated() {
-                let h = 3 + level * 23
+                let h = 3 + min(1, max(0, level)) * 23
                 let x = (CGFloat(i) + 0.5) * step
                 let bar = CGRect(x: x - width / 2, y: (size.height - h) / 2, width: width, height: h)
                 let color: Color = level > 0.95 ? .stopRed : .leaf
+                let energy = 0.35 + min(0.65, level * 1.5)
+                let age = 0.52 + 0.48 * Double(i + 1) / Double(clock.meter.count)
                 context.fill(Path(roundedRect: bar, cornerRadius: width / 2),
-                             with: .color(color.opacity(0.40 + min(0.6, level * 1.4))))
+                             with: .color(color.opacity(energy * age)))
             }
         }.frame(height: 26)
             .accessibilityElement().accessibilityLabel(L("마이크 입력 세기", "Microphone input level"))
@@ -202,7 +260,41 @@ private struct Meter: View {
 private struct LiveNote: View {
     @ObservedObject var session: Session
     @ObservedObject var clock: Clock
+    @Environment(\.windowLayout) private var layout
+
     var body: some View {
+        let text = message
+        if let text {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    microphone
+                    Note(text: text)
+                }.fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: 4) {
+                    microphone
+                    Note(text: text)
+                }
+            }
+        } else {
+            HStack(spacing: 10) {
+                microphone
+                Spacer(minLength: 0)
+                if !layout.narrow {
+                    Note(text: L("최근 발언과 화자는 바뀔 수 있습니다.", "Recent words and speakers may change."))
+                        .frame(maxWidth: 242, alignment: .trailing).multilineTextAlignment(.trailing)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var microphone: some View {
+        if !session.micName.isEmpty {
+            Label(session.micName, systemImage: "mic.fill").lineLimit(1).truncationMode(.middle)
+                .font(.system(size: 12, weight: .medium)).foregroundStyle(Color.secondaryInk).help(session.micName)
+        }
+    }
+
+    private var message: String? {
         let delay = max(0, clock.elapsed - session.through) / 1000
         let text: String
         if !session.missingParts.isEmpty { text = L("녹음은 계속되지만 중간 저장에 실패했습니다. 회의를 마칠 때까지 앱을 끄지 마세요.", "Still recording, but saving along the way failed. Keep the app open until the meeting ends.") }
@@ -213,9 +305,9 @@ private struct LiveNote: View {
         else if delay >= 12 && session.liveText != .preparing {
             text = L("약 \(delay)초 전까지 처리했습니다. 종료 후 전체 녹음을 다시 확인합니다.", "Processed up to about \(delay) seconds ago. The full recording is checked again at the end.")
         } else {
-            text = session.voiceNote ?? L("최근 발언과 화자는 분석 중에 바뀔 수 있습니다.", "Recent words and speakers may change during analysis.")
+            return session.voiceNote
         }
-        return Note(text: text).help(session.micName)
+        return text
     }
 }
 
@@ -228,7 +320,7 @@ struct ExportMenu: View {
             if session.hasRecording { Button(L("녹음 (M4A)", "Recording (M4A)")) { session.saveRecording() } }
         } label: {
             Label(session.exporting ? L("내보내는 중…", "Exporting…") : L("내보내기", "Export"), systemImage: "square.and.arrow.up")
-        }.menuStyle(.button).menuIndicator(.hidden).buttonStyle(BarButton(iconOnly: layout.narrow)).disabled(session.exporting)
+        }.menuStyle(.button).menuIndicator(.hidden).buttonStyle(BarButton(iconOnly: layout.narrow, grouped: true)).disabled(session.exporting)
             .help(L("다른 곳에서 쓸 파일 만들기. 암호화되지 않습니다.", "Export unencrypted files for use elsewhere."))
 
     }

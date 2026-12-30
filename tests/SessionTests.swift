@@ -135,9 +135,25 @@ enum SessionTests {
         let deadline = Date().addingTimeInterval(10)
         while s.exporting && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
         precondition(s.recordingSaved && s.error.isEmpty && FileManager.default.fileExists(atPath: file.path))
+        // Cue the silent fixture without touching the audio, then load it
+        // once. Clicking a transcript timestamp must override that position.
+        s.player.seek(-8)
+        precondition(s.player.time == 0)
+        s.player.seek(0.4)
+        precondition(s.player.time == 0.4 && s.player.length == 0 && !s.player.loading && !s.player.playing)
+        s.togglePlayback()
+        wait("Loading silent recording") { !s.player.loading }
+        s.player.pause()
+        precondition(s.player.length > 0.9 && abs(s.player.time - 0.4) < 0.1)
+        s.play(from: 120)
+        s.player.pause()
+        precondition(abs(s.player.time - 0.12) < 0.1)
+        s.player.seek(10)
+        precondition(s.player.time < s.player.length)
         s.saved = true
         s.reset()
         precondition(s.recording == nil && !s.recordingSaved && s.progress == 0)
+        precondition(s.player.time == 0 && s.player.length == 0)
         // No text at all: an engine error must not throw the sound away.
         s.phase = .live
         s.keep(sound())

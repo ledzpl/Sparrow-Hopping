@@ -10,43 +10,64 @@ struct WindowBar<Controls: View>: View {
     @ViewBuilder var controls: () -> Controls
 
     var body: some View {
-        HStack(spacing: 8) {
-            Text(title).font(.display(15)).lineLimit(1).truncationMode(.middle)
-                .accessibilityAddTraits(.isHeader)
-            if privacy { LocalOnly(iconOnly: layout.narrow).padding(.leading, 4) }
-            Spacer(minLength: 12)
+        HStack(spacing: 9) {
+            Text(title).font(.display(16)).lineLimit(1).truncationMode(.middle)
+                .help(title).accessibilityAddTraits(.isHeader)
+            if privacy { LocalOnly(iconOnly: layout.narrow).padding(.leading, 3) }
+            Spacer(minLength: 6)
             controls()
         }
-        .padding(.leading, 96).padding(.trailing, 18).frame(height: windowBarHeight)
+        .padding(.leading, 96).padding(.trailing, 17).frame(height: windowBarHeight)
     }
 }
 
-/// A consistent target around a single toolbar symbol.
+/// Related toolbar actions share a single silhouette. Their focus rings,
+/// keyboard equivalents and hover targets stay separate.
+struct BarGroup<Controls: View>: View {
+    @ViewBuilder var controls: () -> Controls
+    var body: some View {
+        HStack(spacing: 1) { controls() }
+            .padding(2).modifier(BarSurface())
+    }
+}
+
+private struct BarSurface: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        let edge = scheme == .dark ? 0.18 : 0.60
+        content.background {
+            Capsule().fill(Color.panel.opacity(opaque || contrast == .increased ? 1 : 0.78))
+                .overlay(Capsule().strokeBorder(contrast == .increased ? Color.ink : Color.white.opacity(edge)))
+                .shadow(color: .black.opacity(0.07), radius: 3, y: 1)
+        }
+    }
+}
+
 struct BarButton: ButtonStyle {
     var selected = false
     var iconOnly = false
+    var grouped = false
     @ViewState private var hovered = false
     @Environment(\.isEnabled) private var enabled
-    @Environment(\.accessibilityReduceTransparency) private var opaque
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var still
 
     func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 17, style: .circular)
-        Group {
-            if iconOnly {
-                configuration.label.labelStyle(.iconOnly)
-            } else {
-                configuration.label
-            }
+        let shape = Capsule()
+        let label = Group {
+            if iconOnly { configuration.label.labelStyle(.iconOnly) }
+            else { configuration.label }
         }
-            .font(.system(size: iconOnly ? 16 : 13, weight: iconOnly ? .medium : .semibold))
-            .foregroundStyle(selected ? Color.onPine : Color.ink)
-            .padding(.horizontal, iconOnly ? 0 : 14)
-            .frame(minWidth: 34).frame(height: 34).fixedSize()
-            .background(selected ? Color.pine : Color.panel.opacity(hovered || opaque ? 1 : 0.64), in: shape)
-            .overlay(shape.strokeBorder(contrast == .increased ? Color.ink : Color.clear, lineWidth: 1))
-            .contentShape(shape)
-            .opacity(!enabled ? 0.45 : configuration.isPressed ? 0.65 : 1)
-            .onHover { hovered = $0 }
+        .font(.system(size: iconOnly ? 15 : 13, weight: iconOnly ? .medium : .semibold))
+        .foregroundStyle(selected ? Color.onPine : Color.ink)
+        .padding(.horizontal, iconOnly ? 0 : 13)
+        .frame(minWidth: grouped ? 32 : 36).frame(height: grouped ? 32 : 36).fixedSize()
+        .background(selected ? Color.pine : Color.ink.opacity(configuration.isPressed ? 0.16 : hovered ? 0.08 : 0), in: shape)
+        .contentShape(shape).opacity(enabled ? 1 : 0.42)
+        .onHover { hovered = $0 && enabled }
+        .animation(still ? nil : .easeOut(duration: 0.13), value: hovered)
+        if grouped { label } else { label.modifier(BarSurface()) }
     }
 }

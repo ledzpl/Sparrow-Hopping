@@ -11,7 +11,7 @@ private final class SnapshotWindow: MeetingWindow {
 
 @main enum Render {
     @MainActor static func snapshot<T: View>(_ root: T, _ name: String, _ size: NSSize,
-                                            dark: Bool = false, contrast: Bool = false, search: String? = nil) throws {
+                                            dark: Bool = false, contrast: Bool = false, folded: Bool = false, search: String? = nil) throws {
         let name = Language.korean ? name : name + "-en"
         let requested = CommandLine.arguments.dropFirst()
         guard requested.isEmpty || requested.contains(name) else { return }
@@ -24,6 +24,18 @@ private final class SnapshotWindow: MeetingWindow {
         let window = (root as? MainView).map { SnapshotWindow(session: $0.session, size: size) }
         if let window {
             window.appearance = NSAppearance(named: style)
+            if contrast, let main = root as? MainView {
+                // A window appearance alone does not simulate the system-wide
+                // accessibility preferences read by the SwiftUI environment.
+                let host = NSHostingView(rootView: main
+                    .environment(\._colorSchemeContrast, .increased)
+                    .environment(\._accessibilityDifferentiateWithoutColor, true)
+                    .environment(\._accessibilityReduceTransparency, true)
+                    .environment(\._accessibilityReduceMotion, true))
+                host.safeAreaRegions = []
+                host.sizingOptions = [.minSize]
+                window.contentView = host
+            }
             view = window.contentView!.superview!
         } else {
             view = NSHostingView(rootView: root.frame(width: size.width, height: size.height))
@@ -40,6 +52,10 @@ private final class SnapshotWindow: MeetingWindow {
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.14))
         }
         settle()
+        if folded {
+            NotificationCenter.default.post(name: AppMenu.toggleSpeakers, object: nil)
+            for _ in 0..<3 { settle() }
+        }
         if let search {
             NotificationCenter.default.post(name: AppMenu.find, object: AppMenu.Find.show)
             let limit = Date(timeIntervalSinceNow: 5)
@@ -85,6 +101,9 @@ private final class SnapshotWindow: MeetingWindow {
         session.phase = .setup
         try snapshot(MainView(session: session), "setup", standard)
         try snapshot(MainView(session: session), "setup-split", split)
+        try snapshot(MainView(session: session), "setup-dark", standard, dark: true)
+        try snapshot(KeySheet(session: session, mode: .backup), "backup", NSSize(width: 440, height: 340))
+        try snapshot(KeySheet(session: session, mode: .restore), "restore", NSSize(width: 440, height: 300), dark: true)
         session.verified = true
         try snapshot(MainView(session: session), "checked", minimum)
         session.verified = false
@@ -115,6 +134,13 @@ private final class SnapshotWindow: MeetingWindow {
         try snapshot(MainView(session: session), "live", standard)
         try snapshot(MainView(session: session), "live-dark", standard, dark: true)
         try snapshot(MainView(session: session), "live-split", split)
+        try snapshot(MainView(session: session), "live-dark-split", split, dark: true)
+        try snapshot(MainView(session: session), "live-mid", NSSize(width: 790, height: 650))
+        try snapshot(MainView(session: session), "live-contrast", split, dark: true, contrast: true)
+        session.notice = L("기존 마이크가 분리되어 시스템 마이크로 녹음하고 있습니다.",
+                           "The selected mic was unplugged. Recording continues with the system microphone.")
+        try snapshot(MainView(session: session), "live-warning", split)
+        session.notice = ""
         // Closing an unsaved meeting would wait for an answer.
         session.saved = true
         session.reset()
@@ -124,6 +150,7 @@ private final class SnapshotWindow: MeetingWindow {
         try snapshot(MainView(session: session), "preparing", split)
         session.phase = .live
         session.liveText = .preparing
+        session.micName = mic.name
         try snapshot(MainView(session: session), "early", split)
         session.liveText = .stopped
         session.notice = L("메모리가 부족합니다. 사용하지 않는 앱을 닫고 다시 시도해 주세요. 녹음은 계속되며 회의가 끝나면 전체를 분석합니다.",
@@ -142,7 +169,20 @@ private final class SnapshotWindow: MeetingWindow {
         try snapshot(MainView(session: session), "idle", standard)
         try snapshot(MainView(session: session), "idle-split", split)
         try snapshot(MainView(session: session), "idle-wide", NSSize(width: 1440, height: 900))
-        try snapshot(MainView(session: session), "idle-dark", minimum, dark: true)
+        try snapshot(MainView(session: session), "idle-dark", standard, dark: true)
+        try snapshot(MainView(session: session), "idle-contrast", standard, contrast: true)
+        try snapshot(MainView(session: session), "idle-dark-split", split, dark: true)
+        try snapshot(MainView(session: session), "idle-letterbox", NSSize(width: 1440, height: 540))
+        try snapshot(MainView(session: session), "idle-mid", NSSize(width: 790, height: 630))
+        let absent = Session(runtime, readInputs: { (nil, []) })
+        absent.phase = .idle
+        try snapshot(MainView(session: absent), "idle-absent", split)
+        let earbuds = InputDevice(device: 2, id: "bluetooth", name: L("김민서의 AirPods Pro 마이크", "Minseo’s AirPods Pro Microphone"),
+                                  bluetooth: true, volume: 0.8)
+        let wireless = Session(runtime, readInputs: { (earbuds, [earbuds]) })
+        wireless.phase = .idle
+        try snapshot(MainView(session: wireless), "idle-wireless", split)
+        try snapshot(MainView(session: wireless), "idle-wireless-mid", NSSize(width: 796, height: 650))
         session.error = L("입력 장치가 변경되어 녹음을 멈췄습니다.", "Recording stopped because the input device changed.")
         session.permissionMissing = true
         try snapshot(MainView(session: session), "idle-error", minimum)
@@ -150,6 +190,18 @@ private final class SnapshotWindow: MeetingWindow {
         session.error = ""
         session.permissionMissing = false
         try snapshot(AppMark(size: 256), "mark", NSSize(width: 300, height: 300))
+        try snapshot(AppMark(size: 256), "site-icon", NSSize(width: 256, height: 256))
+        if Language.korean {
+            // Keep the web illustration and the app on the same drawing.
+            let tile = NSSize(width: 300, height: 300)
+            for (i, scarf) in ["s1", "s3", "s2"].enumerated() {
+                let bird = Sparrow(color: .speaker(scarf, scarf: true), size: tile.width,
+                                   singing: i == 1, happy: i == 2, facingLeft: i == 2,
+                                   lean: i == 0 ? 4 : i == 2 ? 3 : 0)
+                try snapshot(bird, "bird-\(i)", tile)
+                try snapshot(bird, "bird-\(i)-dark", tile, dark: true)
+            }
+        }
         try snapshot(HStack(spacing: 24) {
             Sparrow(color: .speaker("s1"), size: 200)
             Sparrow(color: .speaker("s2"), size: 200, singing: true)
@@ -190,6 +242,7 @@ private final class SnapshotWindow: MeetingWindow {
         crowd.rename("s1", to: "브랜드마케팅팀 김수한무거북이와두루미")
         try snapshot(MainView(session: crowd), "crowd", minimum)
         try snapshot(MainView(session: crowd), "crowd-split", split)
+        try snapshot(MainView(session: crowd), "crowd-folded", split, folded: true)
         try snapshot(MainView(session: crowd), "crowd-search", split, search: "00:59:42")
         try snapshot(Editor(session: known, choice: EditorChoice(uid: "s3")), "remember", NSSize(width: 460, height: 400))
         session.meeting = .sample
@@ -248,7 +301,7 @@ private final class SnapshotWindow: MeetingWindow {
                 Speech(start: 6500, end: 15200, speaker: "s1", text: L("지난번에 찍은 단체 사진을 맨 앞에 넣고 싶어요.", "I’d like to start with the group photo from our last meeting."))
             ], names: ["s4": L("강나래", "Narae"), "s1": L("김민서", "Minseo")])
         ]
-        for (i, ago) in [0.0, 1.2, 6.9, 8.05].enumerated() {
+        for (i, ago) in [0.0, 1.29, 6.69, 8.05].enumerated() {
             let meeting = meetings[i]
             let id = UUID()
             try library.save(Record(id: id, started: day.addingTimeInterval(-ago * 86400), length: meeting.rows.last!.end + 800, meeting: meeting))
@@ -261,8 +314,9 @@ private final class SnapshotWindow: MeetingWindow {
         try snapshot(MainView(session: archive), "library", standard)
         try snapshot(MainView(session: archive), "library-filtered", standard, search: L("입구", "entrance"))
         try snapshot(MainView(session: archive), "library-not-found", split, search: L("박물관", "museum"))
-        try snapshot(MainView(session: archive), "library-dark", minimum, dark: true)
+        try snapshot(MainView(session: archive), "library-dark", standard, dark: true)
         try snapshot(MainView(session: archive), "library-split", split)
+        try snapshot(MainView(session: archive), "library-dark-split", split, dark: true)
         try Data("damaged".utf8).write(to: folder.appendingPathComponent("\(UUID().uuidString).meeting"))
         archive.showLibrary()
         settle()
@@ -271,6 +325,12 @@ private final class SnapshotWindow: MeetingWindow {
         try snapshot(MainView(session: archive), "opened", standard)
         try snapshot(MainView(session: archive), "opened-small", minimum)
         try snapshot(MainView(session: archive), "opened-split", split)
+        try snapshot(MainView(session: archive), "opened-dark", standard, dark: true)
+        try snapshot(MainView(session: archive), "opened-dark-split", split, dark: true)
+        archive.player.seek(13.3)
+        try snapshot(MainView(session: archive), "cued", standard)
+        try snapshot(MainView(session: archive), "folded", standard, folded: true)
+        try snapshot(MainView(session: archive), "folded-search", split, folded: true, search: L("입구", "entrance"))
         try snapshot(PrivacyDetail(), "privacy", NSSize(width: 330, height: 290))
         for dark in [false, true] {
             try snapshot(VStack(alignment: .leading, spacing: 4) {

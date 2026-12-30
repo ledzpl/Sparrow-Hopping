@@ -12,6 +12,8 @@ struct KeySheet: View {
     @ViewState private var working = false
     @ViewState private var done = false
     @ViewState private var problem = ""
+    private enum Field { case password, again }
+    @FocusState private var focus: Field?
 
     private var ready: Bool {
         mode == .restore ? !password.isEmpty : password.count >= KeyBackup.shortest && password == again
@@ -20,7 +22,7 @@ struct KeySheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 10) {
-                Image(systemName: "key").font(.system(size: 20)).foregroundStyle(Color.leaf).accessibilityHidden(true)
+                SymbolTile(symbol: "key.fill", tint: .speaker("s3"), size: 40)
                 Text(mode == .backup ? L("암호 키 백업", "Back Up the Key") : L("암호 키 복원", "Restore the Key"))
                     .font(.display(21)).accessibilityAddTraits(.isHeader)
             }
@@ -33,9 +35,14 @@ struct KeySheet: View {
                       : L("키를 복원했습니다.", "The key is restored."), systemImage: "checkmark.circle.fill")
                     .fontWeight(.medium).foregroundStyle(Color.leaf)
             } else {
-                SecureField(mode == .backup ? L("암호 (\(KeyBackup.shortest)자 이상)", "Password (\(KeyBackup.shortest) or more characters)") : L("암호", "Password"), text: $password)
+                let label = mode == .backup ? L("암호 (\(KeyBackup.shortest)자 이상)", "Password (\(KeyBackup.shortest) or more characters)") : L("암호", "Password")
+                SecureField(label, text: $password)
+                    .accessibilityLabel(label).focused($focus, equals: .password)
+                    .padding(.horizontal, 13).frame(height: 42).modifier(EntryField(focused: focus == .password))
                 if mode == .backup {
                     SecureField(L("암호 다시 입력", "Repeat password"), text: $again)
+                        .accessibilityLabel(L("암호 다시 입력", "Repeat password")).focused($focus, equals: .again)
+                        .padding(.horizontal, 13).frame(height: 42).modifier(EntryField(focused: focus == .again))
                     if !again.isEmpty && again != password { AlertLine(text: L("암호가 서로 다릅니다.", "The passwords don’t match.")) }
                 }
             }
@@ -50,7 +57,8 @@ struct KeySheet: View {
                 }
             }
         }
-        .textFieldStyle(.roundedBorder).padding(26).frame(width: 440).foregroundStyle(Color.ink).background(Color.canvas)
+        .textFieldStyle(.plain).modifier(SheetSurface(width: 440, tint: .speaker("s3")))
+        .onAppear { focus = .password }
     }
 
     private func run() {

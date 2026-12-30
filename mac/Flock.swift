@@ -6,26 +6,31 @@ struct Flock: View {
     @ObservedObject var session: Session
     let selected: Int?
     let matches: [Int]
+    let folded: Bool
+    @Binding var hovered: String?
     let rename: (String) -> Void
     let jump: (Int) -> Void
     @ViewState private var first: String?
+    @Environment(\.windowLayout) private var layout
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         let meeting = session.meeting
         let people = meeting.participants
         let heard = session.playingRow.flatMap { meeting.rows.indices.contains($0) ? meeting.rows[$0] : nil }
-        let latest = session.phase == .live ? meeting.rows.last?.speaker : heard?.speaker
+        let latest = session.phase == .live ? meeting.rows.last.flatMap { session.through - $0.end < 4_000 ? $0.speaker : nil } : heard?.speaker
+        let size: CGFloat = layout.short ? 50 : 72
         let share = meeting.speakingShare
         VStack(spacing: 4) {
-            if !people.isEmpty {
+            if !folded && !people.isEmpty {
                 GeometryReader { area in
-                    let crowded = CGFloat(people.count) * 122 > area.size.width
+                    let minimum: CGFloat = 138
+                    let crowded = CGFloat(people.count) * minimum > area.size.width
                     let space = max(1, area.size.width - (crowded ? 96 : 0))
-                    let count = min(people.count, max(1, Int(space / 122)))
-                    let width = min(168, space / CGFloat(count))
+                    let count = min(people.count, max(1, Int(space / minimum)))
+                    let width = min(182, space / CGFloat(count))
                     ZStack(alignment: .top) {
-                        PenWire().offset(y: 66)
+                        PenWire().offset(y: size - 2)
                         HStack(spacing: 4) {
                             if crowded { more(people, page: count, back: true) }
                             ScrollView(.horizontal, showsIndicators: false) {
@@ -34,8 +39,11 @@ struct Flock: View {
                                         Perch(uid: uid, number: meeting.number(uid), name: meeting.name(uid), automatic: session.isRecognized(uid),
                                               singing: uid == latest, share: share[uid] ?? 0,
                                               beat: session.phase == .live ? meeting.lastSpoke(uid) : uid == heard?.speaker ? heard?.start ?? 0 : 0,
-                                              facingLeft: i >= (people.count + 1) / 2) { rename(uid) }
+                                              facingLeft: i >= (people.count + 1) / 2, size: size, hovered: hovered == uid) { rename(uid) }
                                             .frame(width: width).id(uid)
+                                            .onHover { over in
+                                                if over { hovered = uid } else if hovered == uid { hovered = nil }
+                                            }
                                     }
                                 }.scrollTargetLayout().padding(.top, 20)
                             }
@@ -48,19 +56,25 @@ struct Flock: View {
                         }
                         .frame(maxWidth: .infinity)
                     }
-                }.frame(height: 107)
-            } else {
+                }.frame(height: size + 41)
+            } else if !folded {
                 // Unattributed words still have timestamps and a working map.
                 Label(L("화자 미확인", "Unknown speaker"), systemImage: "person.crop.circle.badge.questionmark")
                     .font(.system(size: 14, weight: .medium)).frame(height: 56)
             }
             Ribbon(meeting: meeting, length: max(1, session.through, meeting.rows.last?.end ?? 0),
-                   player: session.player, cursor: selected, matches: matches, jump: jump)
-                .frame(maxWidth: 838).padding(.horizontal, 48)
+                   player: session.player, cursor: selected, matches: matches, highlighted: hovered, jump: jump)
+                .frame(maxWidth: 852).padding(.horizontal, layout.narrow ? 26 : 46)
         }
-        .padding(.bottom, 6)
+        .padding(.top, folded ? 4 : 0).padding(.bottom, 6)
+        .frame(maxWidth: .infinity)
         .background(alignment: .top) {
-            Sky(compact: true).frame(height: people.isEmpty ? 142 : 207).offset(y: -windowBarHeight)
+            if folded {
+                LinearGradient(colors: [.raised, .canvas], startPoint: .top, endPoint: .bottom)
+                    .padding(.top, -windowBarHeight).allowsHitTesting(false)
+            } else {
+                Sky(compact: true).padding(.top, -windowBarHeight)
+            }
         }
     }
 
@@ -87,8 +101,9 @@ private struct Perch: View {
     let share: Double
     let beat: Int
     let facingLeft: Bool
+    let size: CGFloat
+    let hovered: Bool
     let action: () -> Void
-    @ViewState private var hovered = false
     @Environment(\.accessibilityDifferentiateWithoutColor) private var distinguish
 
     private var percent: String { "\(Int((share * 100).rounded()))%" }
@@ -110,28 +125,35 @@ private struct Perch: View {
         let color = Color.speaker(uid)
         Button(action: action) {
             VStack(spacing: 6) {
-                Hop(beat: beat) {
-                    Sparrow(color: .speaker(uid, scarf: true), size: 68, singing: singing,
+                Hop(beat: beat, rise: size * 0.16) {
+                    Sparrow(color: .speaker(uid, scarf: true), size: size, singing: singing,
                             happy: hovered, facingLeft: facingLeft, alive: true)
                 }.padding(.top, 4)
                 HStack(spacing: 5) {
-                    if singing {
-                        Image(systemName: "waveform").font(.system(size: 12, weight: .semibold)).foregroundStyle(color)
-                    }
                     if distinguish, let number {
                         Text("\(number)").font(.display(11)).monospacedDigit().foregroundStyle(color)
-                            .frame(width: 19, height: 19).background(color.opacity(0.12), in: Circle())
+                            .frame(width: 18, height: 18).background(color.opacity(0.12), in: Circle())
+                    } else if singing || hovered {
+                        Image(systemName: hovered ? "pencil" : "waveform")
+                            .font(.system(size: 12, weight: .bold)).foregroundStyle(color)
+                    } else {
+                        Circle().fill(Color.speaker(uid, scarf: true)).frame(width: 7, height: 7)
                     }
-                    Text(name).font(.system(size: 14, weight: .semibold)).lineLimit(1).underline(hovered)
-                    if automatic { Tag(text: L("자동", "Auto")) }
-                    Text(percent).font(.display(12, weight: .semibold)).monospacedDigit().fixedSize()
+                    Text(name).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                        .foregroundStyle((hovered || singing) ? color : Color.ink)
+                    if automatic {
+                        Tag(text: L("자동", "Auto"), color: .leaf)
+                    }
+                    Text(percent).font(.display(12, weight: .medium)).monospacedDigit().fixedSize()
                         .foregroundStyle(Color.secondaryInk)
-                }.foregroundStyle(Color.ink)
-                    .padding(.horizontal, 9).frame(height: 27)
-                    .background(color.opacity(singing || hovered ? 0.11 : 0), in: Capsule())
+                }
+                .padding(.horizontal, automatic ? 6 : 10).frame(height: 28)
+                .background(color.opacity(singing || hovered ? 0.08 : 0), in: Capsule())
+                .background(Color.panel.opacity(singing || hovered ? 0.94 : 0.52), in: Capsule())
+                .overlay(Capsule().strokeBorder(color.opacity(singing || hovered ? 0.30 : 0)))
             }.frame(maxWidth: .infinity).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).onHover { hovered = $0 }
+        .buttonStyle(.plain)
         .help(hint)
         .accessibilityLabel(spoken)
         .accessibilityHint(L("이름을 바꿉니다", "Changes the name"))
@@ -142,7 +164,8 @@ private struct Perch: View {
 struct SpeechStrip: View {
     let rows: [Speech]
     let length: Int
-    var height: CGFloat = 9
+    var height: CGFloat = 11
+    var highlighted: String?
     @Environment(\.accessibilityDifferentiateWithoutColor) private var distinguish
 
     var body: some View {
@@ -150,11 +173,16 @@ struct SpeechStrip: View {
             let scale = size.width / CGFloat(max(length, 1))
             for row in rows {
                 let x = CGFloat(row.start) * scale
-                let w = max(1, CGFloat(row.end - row.start) * scale - 1.5)
+                let w = max(1, CGFloat(row.end - row.start) * scale - (height > 6 ? 2 : 1))
                 let y = row.overlap ? size.height / 2 : 0
                 let rect = CGRect(x: x, y: y, width: w, height: size.height - y)
                 let area = Path(roundedRect: rect, cornerRadius: min(3, w / 2))
-                context.fill(area, with: .color(.speaker(row.speaker, scarf: true)))
+                let accent = Color.speaker(row.speaker, scarf: true)
+                let visible = highlighted == nil || row.speaker == highlighted
+                context.fill(area, with: .color(accent.opacity(visible ? 1 : 0.28)))
+                if row.speaker == highlighted {
+                    context.stroke(area, with: .color(.speaker(row.speaker)), lineWidth: 2)
+                }
                 if distinguish, w >= 10, let id = Int(row.speaker.dropFirst()), id > 0 {
                     var stripes = Path()
                     let slope = CGFloat(((id - 1) / 4) % 4) - 1.5
@@ -177,19 +205,20 @@ private struct Ribbon: View {
     let player: Player
     let cursor: Int?
     let matches: [Int]
+    let highlighted: String?
     let jump: (Int) -> Void
     @ViewState private var hover: CGPoint?
     @FocusState private var focused: Bool
 
     var body: some View {
         HStack(spacing: 13) {
-            Text("00:00")
+            Text(length < 3_600_000 ? "00:00" : "00:00:00")
             GeometryReader { area in
                 let width = max(area.size.width, 1)
-                SpeechStrip(rows: meeting.rows, length: length)
+                SpeechStrip(rows: meeting.rows, length: length, highlighted: highlighted)
                     .frame(maxHeight: .infinity)
                     .overlay { bookmarks }
-                    .overlay { Playhead(player: player) }
+                    .overlay { Playhead(player: player, duration: Double(length) / 1_000) }
                     .overlay {
                         if let hover, let index = index(at: hover, width: width) {
                             detail(index: index, x: hover.x, width: width)
@@ -292,12 +321,13 @@ private struct Ribbon: View {
 /// Drawn apart, four times a second during playback.
 private struct Playhead: View {
     @ObservedObject var player: Player
+    let duration: Double
     var body: some View {
         GeometryReader { area in
-            if player.length > 0 {
+            if player.length > 0 || player.time > 0 {
                 Capsule().fill(Color.ink).frame(width: 3, height: 19)
                     .padding(1.5).background(Color.canvas, in: Capsule())
-                    .position(x: area.size.width * min(1, player.time / player.length), y: area.size.height / 2)
+                    .position(x: area.size.width * min(1, player.time / duration), y: area.size.height / 2)
             }
         }.allowsHitTesting(false).accessibilityHidden(true)
     }

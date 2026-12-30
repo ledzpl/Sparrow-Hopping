@@ -24,7 +24,7 @@ struct Editor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 14) {
-                Sparrow(color: .speaker(uid, scarf: true), size: 58, happy: true)
+                Sparrow(color: .speaker(uid, scarf: true), size: 59, happy: true, lean: 3)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(choice.speech == nil ? L("화자 이름 변경", "Rename Speaker") : L("발언 수정", "Edit Remark"))
                         .font(.display(21)).accessibilityAddTraits(.isHeader)
@@ -50,8 +50,7 @@ struct Editor: View {
                     .disabled(invalid)
             }.padding(.top, 4)
         }
-        .padding(26).frame(width: 460).foregroundStyle(Color.ink).tint(Color.leaf)
-        .background(Color.canvas)
+        .modifier(SheetSurface(tint: .speaker(uid)))
         .onAppear { focus = choice.index == nil ? .name : .phrase }
         .onChange(of: uid) { _, id in focus = id == "new" ? .name : .phrase }
     }
@@ -77,7 +76,7 @@ struct Editor: View {
                     Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold))
                 }
                 .padding(.horizontal, 12).frame(height: 36)
-                .modifier(EditorField(focused: false)).contentShape(Rectangle())
+                .modifier(EntryField(focused: false)).contentShape(Rectangle())
             }
             .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain)
         }
@@ -91,7 +90,7 @@ struct Editor: View {
         TextEditor(text: $phrase).font(.system(size: 16)).lineSpacing(5)
             .scrollContentBackground(.hidden).padding(10).frame(height: 126)
             .focused($focus, equals: .phrase)
-            .modifier(EditorField(focused: focus == .phrase))
+            .modifier(EntryField(focused: focus == .phrase))
             .accessibilityLabel(L("발언 내용", "Remark text"))
     }
 
@@ -134,11 +133,12 @@ struct Editor: View {
         HStack {
             TextField(L("참여자 이름", "Participant name"), text: $name).font(.system(size: 16))
                 .textFieldStyle(.plain).focused($focus, equals: .name).onSubmit { apply() }
+                .accessibilityLabel(L("참여자 이름", "Participant name"))
             if name.count >= 24 {
                 Text("\(Meeting.singleLine(name).count) / 32").monospacedDigit().fixedSize()
                     .foregroundStyle(nameTooLong ? Color.stopRed : Color.secondaryInk)
             }
-        }.padding(13).modifier(EditorField(focused: focus == .name))
+        }.padding(13).modifier(EntryField(focused: focus == .name))
     }
 
     private var nameTooLong: Bool {
@@ -168,14 +168,5 @@ struct Editor: View {
             session.rename(uid, to: name, remember: remember)
         }
         dismiss()
-    }
-}
-
-private struct EditorField: ViewModifier {
-    let focused: Bool
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        content.background(Color.panel, in: shape)
-            .overlay(shape.strokeBorder(focused ? Color.leaf : Color.subtle, lineWidth: focused ? 2 : 1))
     }
 }

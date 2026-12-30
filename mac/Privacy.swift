@@ -33,8 +33,10 @@ enum Promise: CaseIterable {
 struct LocalOnly: View {
     var expanded = false
     var iconOnly = false
+    @Environment(\.windowLayout) private var layout
     @ViewState private var open = false
     @ViewState private var hovered = false
+    @Environment(\.accessibilityReduceTransparency) private var opaque
 
     var body: some View {
         Button { open = true } label: {
@@ -42,8 +44,8 @@ struct LocalOnly: View {
                 Image(systemName: expanded ? "lock.shield.fill" : "lock.fill")
                     .font(.system(size: expanded ? 14 : 11, weight: .semibold)).accessibilityHidden(true)
                 if expanded {
-                    Text(L("이 Mac에서 음성을 오프라인으로 처리하고 기록을 암호화합니다.",
-                           "Speech stays offline on this Mac. Saved meetings are encrypted."))
+                    Text(layout.narrow ? L("이 Mac에서만 처리 · 암호화 저장", "On this Mac only · Encrypted")
+                         : L("이 Mac에서만 음성을 처리하고 회의록을 암호화해 저장합니다.", "Speech stays on this Mac. Meetings are encrypted."))
                     Image(systemName: "info.circle").accessibilityHidden(true)
                 } else if !iconOnly {
                     Text(L("오프라인 · 암호화", "Offline · Encrypted"))
@@ -52,7 +54,8 @@ struct LocalOnly: View {
             .font(.system(size: expanded ? 13 : 12, weight: expanded ? .regular : .medium)).fixedSize()
             .foregroundStyle(expanded && !hovered ? Color.secondaryInk : Color.ink)
             .padding(.horizontal, 10).frame(height: expanded ? 32 : 26)
-            .background(Color.ink.opacity(hovered ? 0.12 : expanded ? 0 : 0.07), in: Capsule())
+            .background(Color.panel.opacity(opaque ? 1 : expanded && !layout.narrow ? 0 : 0.70), in: Capsule())
+            .background(Color.ink.opacity(hovered ? 0.11 : 0), in: Capsule())
             .contentShape(Capsule())
         }.buttonStyle(.plain).onHover { hovered = $0 }
             .accessibilityLabel(L("오프라인 처리와 암호화 저장 안내", "About offline processing and encrypted storage"))
@@ -69,7 +72,7 @@ struct PrivacyDetail: View {
             Text(L("복사한 전문과 내보낸 파일은 암호화되지 않습니다. 공유할 때 주의하세요.",
                    "Exported files and copied text are unencrypted. Take care when sharing them."))
                 .font(.system(size: 12)).lineSpacing(3).foregroundStyle(Color.secondaryInk).fixedSize(horizontal: false, vertical: true)
-        }.padding(22).frame(width: 330).foregroundStyle(Color.ink)
+        }.padding(22).frame(width: 330).foregroundStyle(Color.ink).background(Color.panel)
     }
 }
 
@@ -77,8 +80,8 @@ struct PromiseRow: View {
     let promise: Promise
     var body: some View {
         HStack(alignment: .top, spacing: 11) {
-            Image(systemName: promise.symbol).font(.system(size: 15, weight: .medium)).foregroundStyle(Color.leaf)
-                .frame(width: 32, height: 32).background(Color.leaf.opacity(0.09), in: Circle()).accessibilityHidden(true)
+            SymbolTile(symbol: promise.symbol, tint: promise == .offline ? .speaker("s1") :
+                        promise == .local ? .speaker("s4") : .leaf, size: 34)
             VStack(alignment: .leading, spacing: 3) {
                 Text(promise.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.ink)
                 Text(promise.detail).font(.system(size: 12)).lineSpacing(2).foregroundStyle(Color.secondaryInk)

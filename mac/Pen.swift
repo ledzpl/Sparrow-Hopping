@@ -116,20 +116,19 @@ enum Pen {
     }
 }
 
-/// The wire, drawn in one go across the window.
+/// Keep the quadratic curve identical to the perch positions in WaitingWire.
 struct PenWire: View {
     var sag: CGFloat = 0
     var body: some View {
         Canvas { context, size in
             let wire = Path { p in
-                p.move(to: CGPoint(x: -4, y: 6))
-                p.addQuadCurve(to: CGPoint(x: size.width + 4, y: 6), control: CGPoint(x: size.width / 2, y: 6 + sag * 2))
+                p.move(to: CGPoint(x: 0, y: 6))
+                p.addQuadCurve(to: CGPoint(x: size.width, y: 6), control: CGPoint(x: size.width / 2, y: 6 + sag * 2))
             }
-            // A slower tremor than the birds: scale the path down, shake it, scale it back.
-            let k: CGFloat = 5
-            let small = wire.applying(CGAffineTransform(scaleX: 1 / k, y: 1 / k))
-            context.scaleBy(x: k, y: k)
-            context.fill(Pen.line(small, width: 2.3 / k, seed: 1, tremor: 0.12), with: .color(.wire))
+            let thickness: CGFloat = sag > 16 ? 2.6 : 2
+            context.stroke(wire, with: .color(.wire), lineWidth: thickness)
+            context.translateBy(x: 0, y: -thickness / 2)
+            context.stroke(wire, with: .color(.white.opacity(0.32)), lineWidth: 0.8)
         }.frame(height: sag + 14).allowsHitTesting(false).accessibilityHidden(true)
     }
 }

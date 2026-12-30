@@ -5,9 +5,11 @@ import AppKit
 @MainActor final class AppMenu: NSObject, NSMenuItemValidation {
     enum Find { case show, next, previous }
     static let find = Notification.Name("SparrowHoppingFind")
+    static let toggleSpeakers = Notification.Name("SparrowHoppingToggleSpeakers")
     private enum Command: Int {
         case settings, new, start, stop, meetings, play
-        case transcript, recording, copy, find, next, previous
+        case transcript, recording, copy, find, next, previous, speakers
+        case larger, smaller, standard
     }
 
     let menu = NSMenu()
@@ -50,10 +52,17 @@ import AppKit
         add(.next, to: edit, L("다음 찾기", "Find Next"), "g")
         add(.previous, to: edit, L("이전 찾기", "Find Previous"), "G", shift: true)
 
+        let view = NSMenu(title: L("보기", "View"))
+        add(.speakers, to: view, L("화자 표시 전환", "Toggle Speakers"), "F", shift: true)
+        view.addItem(.separator())
+        add(.larger, to: view, L("전문 글자 크게", "Increase Transcript Text Size"), "+")
+        add(.smaller, to: view, L("전문 글자 작게", "Decrease Transcript Text Size"), "-")
+        add(.standard, to: view, L("기본 글자 크기", "Default Text Size"), "0")
+
         let window = NSMenu(title: L("윈도우", "Window"))
         window.addItem(withTitle: L("최소화", "Minimize"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         window.addItem(withTitle: L("닫기", "Close"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-        for group in [app, meeting, edit, window] {
+        for group in [app, meeting, edit, view, window] {
             let item = NSMenuItem()
             item.submenu = group
             menu.addItem(item)
@@ -81,8 +90,21 @@ import AppKit
         case .play: return finished && session.hasRecording
         case .recording: return finished && session.hasRecording && !session.exporting
         case .transcript: return hasText && !session.exporting
-        case .copy, .next, .previous: return hasText
+        case .copy, .next, .previous, .speakers: return hasText
+        case .larger, .smaller, .standard:
+            return (hasText || session.phase == .setup) && newSize(for: command) != nil
         case .find: return hasText || (session.phase == .library && !session.entries.isEmpty)
+        }
+    }
+
+    private func newSize(for command: Command) -> ReadingSize? {
+        let value = UserDefaults.standard.integer(forKey: ReadingSize.key)
+        let size = ReadingSize(rawValue: value) ?? .standard
+        switch command {
+        case .larger: return ReadingSize.allCases.first { $0.rawValue > size.rawValue }
+        case .smaller: return ReadingSize.allCases.last { $0.rawValue < size.rawValue }
+        case .standard: return size == .standard ? nil : .standard
+        default: return nil
         }
     }
 
@@ -98,6 +120,9 @@ import AppKit
         case .transcript: session.save()
         case .recording: session.saveRecording()
         case .copy: session.copyText()
+        case .speakers: NotificationCenter.default.post(name: Self.toggleSpeakers, object: nil)
+        case .larger, .smaller, .standard:
+            if let size = newSize(for: command) { UserDefaults.standard.set(size.rawValue, forKey: ReadingSize.key) }
         case .find, .next, .previous:
             let request: Find = command == .next ? .next : command == .previous ? .previous : .show
             NotificationCenter.default.post(name: Self.find, object: request)

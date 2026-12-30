@@ -39,9 +39,9 @@ private struct Daylight {
         case (.noon, false):    palette = (0x9ACFEC, 0xFFF0D4, 0xFFF1AF, 0x79ABBA, 0x2F7472)
         case (.evening, false): palette = (0xB1BCD9, 0xFFC6A7, 0xFFD086, 0x938EA8, 0x485E74)
         case (.night, false):   palette = (0x93A9D7, 0xF4E4DF, 0xFFEDC9, 0x798DB2, 0x395979)
-        case (.morning, true):  palette = (0x192D47, 0xAC7164, 0xFFD599, 0x4D5376, 0x203D53)
-        case (.noon, true):     palette = (0x112B44, 0x598F97, 0xFFE9A4, 0x336883, 0x1B4C58)
-        case (.evening, true):  palette = (0x19223E, 0xBF7064, 0xFFA870, 0x544967, 0x283247)
+        case (.morning, true):  palette = (0x192D47, 0xAC7164, 0xFFF1CA, 0x4D5376, 0x203D53)
+        case (.noon, true):     palette = (0x112B44, 0x598F97, 0xFFF1CA, 0x336883, 0x1B4C58)
+        case (.evening, true):  palette = (0x19223E, 0xBF7064, 0xFFF1CA, 0x544967, 0x283247)
         case (.night, true):    palette = (0x0B162F, 0x526894, 0xFFF1CA, 0x344875, 0x1F304A)
         }
         sky = Color(hex: palette.0)
@@ -64,6 +64,8 @@ private struct Landscape {
     private var h: CGFloat { size.height }
     private var unit: CGFloat { min(w / 1024, h / (compact ? 205 : 440)) }
     private var night: Bool { light.period == .night }
+    /// Dark mode has a crescent moon at any hour.
+    private var moon: Bool { night || light.dark }
     private var disc: CGPoint {
         let low = light.period == .morning || light.period == .evening
         let x = centered ? min(w * 0.456, w - 401) : w * (compact ? 0.84 : 0.786)
@@ -134,11 +136,11 @@ private struct Landscape {
             }
         }
         context.fill(full, with: .radialGradient(Gradient(colors: [
-            glow.opacity(night ? 0.15 : light.dark ? 0.35 : 0.85), glow.opacity(0)
-        ]), center: sun, startRadius: 0, endRadius: r * (night ? 3.3 : 5.2)))
+            glow.opacity(moon ? 0.15 : 0.85), glow.opacity(0)
+        ]), center: sun, startRadius: 0, endRadius: r * (moon ? 3.3 : 5.2)))
         let box = CGRect(x: sun.x - r, y: sun.y - r, width: 2 * r, height: 2 * r)
         let circle = Path(ellipseIn: box)
-        let shape = night ? circle.subtracting(Path(ellipseIn: box.offsetBy(dx: -0.61 * r, dy: -0.47 * r))) : circle
+        let shape = moon ? circle.subtracting(Path(ellipseIn: box.offsetBy(dx: -0.61 * r, dy: -0.47 * r))) : circle
         context.fill(shape, with: .linearGradient(Gradient(colors: [.white, glow]),
                      startPoint: CGPoint(x: sun.x, y: box.minY), endPoint: CGPoint(x: sun.x, y: box.maxY)))
     }

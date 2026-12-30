@@ -5,6 +5,7 @@ struct FindField: View {
     let placeholder: String
     @Binding var text: String
     var focused: FocusState<Bool>.Binding
+    var shortcut = false
 
     var body: some View {
         HStack(spacing: 9) {
@@ -17,12 +18,12 @@ struct FindField: View {
                 }
                 .buttonStyle(.plain).foregroundStyle(Color.secondaryInk)
                 .accessibilityLabel(L("검색어 지우기", "Clear search"))
+            } else if shortcut && !focused.wrappedValue {
+                Tag(text: "⌘F").accessibilityHidden(true)
             }
         }
         .font(.system(size: 14)).padding(.leading, 13).padding(.trailing, 8).frame(height: 38)
-        .background(Color.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .strokeBorder(focused.wrappedValue ? Color.leaf : Color.subtle, lineWidth: focused.wrappedValue ? 2 : 1))
+        .modifier(EntryField(focused: focused.wrappedValue))
         .contentShape(Rectangle()).onTapGesture { focused.wrappedValue = true }
     }
 }
@@ -52,7 +53,7 @@ struct TranscriptFindBar: View {
                 .disabled(find.matches.isEmpty)
             Button(L("완료", "Done"), action: close).keyboardShortcut(.cancelAction)
         }
-        .buttonStyle(Tool()).frame(maxWidth: 838).padding(.horizontal, 32).padding(.vertical, 6)
+        .buttonStyle(Tool()).frame(maxWidth: 852).padding(.horizontal, 26).padding(.vertical, 6)
         .onExitCommand { close() }
     }
 }
@@ -108,7 +109,7 @@ struct ReadingSizeMenu: View {
         } label: {
             Label(label, systemImage: "textformat.size").labelStyle(.iconOnly)
         }
-        .menuStyle(.button).menuIndicator(.hidden).buttonStyle(BarButton(iconOnly: true))
+        .menuStyle(.button).menuIndicator(.hidden).buttonStyle(BarButton(iconOnly: true, grouped: true))
         .help(label).accessibilityLabel(label).accessibilityValue(size.title)
     }
 }

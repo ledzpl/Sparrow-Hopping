@@ -9,8 +9,7 @@ struct VoiceList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 10) {
-                Image(systemName: "person.wave.2").font(.system(size: 20)).foregroundStyle(Color.leaf)
-                    .accessibilityHidden(true)
+                SymbolTile(symbol: "person.wave.2.fill", tint: .speaker("s1"), size: 40)
                 Text(L("저장된 목소리", "Saved Voices")).font(.display(21)).accessibilityAddTraits(.isHeader)
             }
             Text(L("참여자의 동의를 받고 사용하세요. 이름과 목소리 특징은 암호화해 이 Mac에만 저장합니다.",
@@ -32,13 +31,12 @@ struct VoiceList: View {
             }
             HStack {
                 if !session.book.people.isEmpty || session.book.damaged {
-                    Button(L("모두 삭제", "Delete All")) { removing = .all }.buttonStyle(Outline())
+                    Button(L("모두 삭제", "Delete All"), role: .destructive) { removing = .all }.buttonStyle(Outline())
                 }
                 Spacer()
                 Button(L("닫기", "Close")) { dismiss() }.buttonStyle(Action(compact: true)).keyboardShortcut(.cancelAction)
             }
-        }.padding(26).frame(width: 460).foregroundStyle(Color.ink)
-            .background(Color.canvas)
+        }.modifier(SheetSurface(tint: .speaker("s1")))
             .alert(confirmation, isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                    presenting: removing) { target in
                 Button(L("취소", "Cancel"), role: .cancel) {}

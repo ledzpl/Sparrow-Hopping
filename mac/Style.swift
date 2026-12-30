@@ -17,19 +17,19 @@ extension Color {
         })
     }
 
-    static let canvas = Color(light: 0xFAF9F5, dark: 0x141E25)
-    static let panel = Color(light: 0xFFFEFC, dark: 0x202E36)
-    static let raised = Color(light: 0xF0F2EE, dark: 0x2B3A42)
-    static let subtle = Color(light: 0xDCE2DE, dark: 0x3A4C56, highLight: 0x738581, highDark: 0xA1B9BC)
-    static let wire = Color(light: 0x354B50, dark: 0xA2B5BD)
-    static let ink = Color(light: 0x163337, dark: 0xF3F5F1, highLight: 0x051A20, highDark: 0xFFFFFF)
-    static let secondaryInk = Color(light: 0x526563, dark: 0xB1C4C6, highLight: 0x263D40, highDark: 0xE3EDEB)
-    static let resting = Color(light: 0x758784, dark: 0xABBDC6)
-    static let stopRed = Color(light: 0xB03138, dark: 0xFF9A91)
-    static let recordRed = Color(light: 0xC7383F, dark: 0xCC3D41)
-    static let leaf = Color(light: 0x006958, dark: 0x83DDC7, highLight: 0x004139, highDark: 0xBCFFEE)
-    static let pine = Color(light: 0x095D52, dark: 0x93E0CC)
-    static let onPine = Color(light: 0xFFFFFF, dark: 0x0D302F)
+    static let canvas = Color(light: 0xF8FAF8, dark: 0x0D1B25)
+    static let panel = Color(light: 0xFFFFFF, dark: 0x1A2B36)
+    static let raised = Color(light: 0xECF2F2, dark: 0x243845)
+    static let subtle = Color(light: 0xDCE5E4, dark: 0x324754, highLight: 0x738581, highDark: 0xA1B9BC)
+    static let wire = Color(light: 0x29363C, dark: 0x9CB7C6)
+    static let ink = Color(light: 0x112F38, dark: 0xF3F8FC, highLight: 0x051A20, highDark: 0xFFFFFF)
+    static let secondaryInk = Color(light: 0x49616A, dark: 0xB6CBD6, highLight: 0x20383F, highDark: 0xE3EDEB)
+    static let resting = Color(light: 0x6F8389, dark: 0xABBDC6)
+    static let stopRed = Color(light: 0xB52539, dark: 0xFF9C96)
+    static let recordRed = Color(light: 0xC62F40, dark: 0xCA3441)
+    static let leaf = Color(light: 0x006958, dark: 0x82EAD2, highLight: 0x004139, highDark: 0xBCFFEE)
+    static let pine = Color(light: 0x006458, dark: 0x88E7CB, highLight: 0x00483D, highDark: 0xBCFFEE)
+    static let onPine = Color(light: 0xFFFFFF, dark: 0x062C2D)
     static let caution = Color(light: 0x884B0F, dark: 0xFFCA81)
     static let searchMark = Color(light: 0xFFDF88, dark: 0x725326, highLight: 0xFFD457, highDark: 0x694710)
 
@@ -37,9 +37,9 @@ extension Color {
     // inks for small type and lighter dyes for the illustration. Each of the
     // 16 selectable speakers has its own pair.
     private static let people: [(ink: Color, dye: Color)] = [
-        (Color(light: 0x2E5BB5, dark: 0xA7C4FF), Color(hex: 0x4D83D3)),
-        (Color(light: 0x007562, dark: 0x72DDC1), Color(hex: 0x32A086)),
-        (Color(light: 0xAB4B25, dark: 0xFFAD85), Color(hex: 0xEB7944)),
+        (Color(light: 0x235FBA, dark: 0xA7CCFF), Color(hex: 0x4589E0)),
+        (Color(light: 0x00735F, dark: 0x72E5C9), Color(hex: 0x12A68B)),
+        (Color(light: 0xAB3F13, dark: 0xFFB182), Color(hex: 0xF2743D)),
         (Color(light: 0x7F47A8, dark: 0xD2ACFF), Color(hex: 0xA37AC5)),
         (Color(light: 0xAA365E, dark: 0xFF9DC1), Color(hex: 0xD75788)),
         (Color(light: 0x076C86, dark: 0x76D8F3), Color(hex: 0x3C94AF)),
@@ -89,21 +89,23 @@ struct Action: ButtonStyle {
         let shape = Capsule(style: .circular)
         let pressed = configuration.isPressed
         configuration.label
-            .font(.system(size: compact ? 13 : large ? 17 : 14, weight: .semibold))
-            .padding(.horizontal, compact ? 18 : large ? 30 : 21).frame(height: compact ? 34 : large ? 56 : 42)
+            .font(.display(compact ? 13 : large ? 18 : 14, weight: .semibold))
+            .padding(.horizontal, compact ? 18 : large ? 31 : 20).frame(height: compact ? 36 : large ? 58 : 42)
             .foregroundStyle(recording ? Color.white : Color.onPine)
             .background {
                 shape.fill(fill)
-                    .overlay(shape.fill(LinearGradient(colors: [.white.opacity(hovered ? 0.13 : 0.06), .black.opacity(0.05)],
+                    .overlay(shape.fill(LinearGradient(colors: [.white.opacity(hovered ? 0.16 : 0.09), .clear, .black.opacity(0.07)],
                                                       startPoint: .top, endPoint: .bottom)))
-                    .overlay(shape.strokeBorder(.white.opacity(0.18), lineWidth: 1))
+                    .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.45), .white.opacity(0.05)],
+                                                              startPoint: .top, endPoint: .bottom), lineWidth: 1))
+                    .shadow(color: .black.opacity(pressed ? 0 : 0.10), radius: 1, y: 1)
                     .shadow(color: fill.opacity(pressed ? 0 : large ? 0.20 : 0.12),
                             radius: large ? 10 : 5, y: large ? 5 : 2)
             }
             .contentShape(shape).opacity(!enabled ? 0.42 : pressed ? 0.82 : 1)
-            .scaleEffect(!still && pressed ? 0.97 : 1)
+            .scaleEffect(still ? 1 : pressed ? 0.97 : hovered && large ? 1.025 : 1)
             .onHover { hovered = $0 && enabled }
-            .animation(still ? nil : .easeOut(duration: 0.14), value: hovered)
+            .animation(still ? nil : .spring(duration: 0.24, bounce: 0.22), value: hovered)
             .animation(still ? nil : .easeOut(duration: 0.12), value: pressed)
     }
 }
@@ -143,12 +145,12 @@ struct Surface: ViewModifier {
     @Environment(\.colorScheme) private var scheme
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        let shadow = Color(hex: 0x002A2B)
+        let shadow = scheme == .dark ? Color.black : Color(hex: 0x002A2B)
         content.background {
             shape.fill(Color.panel.opacity(opaque || !floating ? 1 : 0.88))
                 .overlay(shape.strokeBorder(contrast == .increased ? Color.secondaryInk :
                     (scheme == .dark ? Color.white.opacity(0.12) : Color.ink.opacity(0.10)), lineWidth: 1))
-                .shadow(color: shadow.opacity(floating ? 0.09 : 0.03), radius: floating ? 14 : 6, y: floating ? 5 : 2)
+                .shadow(color: shadow.opacity(floating ? 0.11 : 0.035), radius: floating ? 16 : 6, y: floating ? 6 : 2)
                 .shadow(color: shadow.opacity(floating ? 0.04 : 0), radius: 2, y: 1)
         }
     }
@@ -169,6 +171,46 @@ struct AlertLine: View {
             Image(systemName: "exclamationmark.circle.fill").accessibilityHidden(true)
             Text(text).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
         }.font(.system(size: 13, weight: .medium)).lineSpacing(2).foregroundStyle(Color.stopRed)
+    }
+}
+
+/// Shared sheet inset and a quiet wash of the current speaker or section color.
+struct SheetSurface: ViewModifier {
+    var width: CGFloat = 460
+    var tint: Color = .leaf
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+
+    func body(content: Content) -> some View {
+        content.padding(26).frame(width: width).foregroundStyle(Color.ink).tint(Color.leaf)
+            .background(alignment: .top) {
+                if !opaque {
+                    RadialGradient(colors: [tint.opacity(0.105), tint.opacity(0)], center: .topLeading,
+                                   startRadius: 0, endRadius: width * 0.58)
+                }
+            }
+            .background(Color.canvas)
+    }
+}
+
+struct EntryField: ViewModifier {
+    let focused: Bool
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        content.background(Color.panel, in: shape)
+            .overlay(shape.strokeBorder(focused ? Color.leaf : Color.subtle, lineWidth: focused ? 2 : 1))
+    }
+}
+
+struct SymbolTile: View {
+    let symbol: String
+    var tint: Color = .leaf
+    var size: CGFloat = 36
+    var body: some View {
+        Image(systemName: symbol).font(.system(size: size * 0.47, weight: .medium))
+            .symbolRenderingMode(.hierarchical).foregroundStyle(tint)
+            .frame(width: size, height: size)
+            .background(tint.opacity(0.11), in: RoundedRectangle(cornerRadius: size * 0.33, style: .continuous))
+            .accessibilityHidden(true)
     }
 }
 

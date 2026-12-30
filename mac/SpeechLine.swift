@@ -9,6 +9,7 @@ struct SpeechLine: View {
     var heard = false
     var size = ReadingSize.standard
     var query = ""
+    var related = false
     let canEdit: Bool
     var play: (() -> Void)?
     let rename: () -> Void
@@ -22,6 +23,7 @@ struct SpeechLine: View {
     private var time: String { timestamp(row.start) }
 
     @Environment(\.windowLayout) private var layout
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         Group {
@@ -36,27 +38,36 @@ struct SpeechLine: View {
                     words
                 }
             } else {
-                HStack(alignment: .firstTextBaseline, spacing: 14) {
-                    timeLink.frame(width: 86, alignment: .leading)
-                    nameLink.frame(width: size.rawValue >= 20 ? 132 : 102, alignment: .leading)
+                HStack(alignment: .firstTextBaseline, spacing: 15) {
+                    timeLink.frame(width: 90, alignment: .leading)
+                    nameLink.frame(width: size.rawValue >= 20 ? 120 : 100, alignment: .leading)
                     words
                     controls
                 }
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, layout.short ? 7 : 10).frame(minHeight: layout.short ? 46 : 52)
-        .background(active ? tint.opacity(0.09) : hovered ? Color.ink.opacity(0.045) : .clear,
-                    in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-        .overlay(alignment: .bottom) {
-            if !hovered && !active { Rule().opacity(0.72).padding(.horizontal, 14) }
+        .padding(.horizontal, 14).padding(.vertical, layout.short ? 7 : 11)
+        .frame(minHeight: layout.short ? 46 : 55)
+        .background {
+            let shape = RoundedRectangle(cornerRadius: 15, style: .continuous)
+            shape.fill(tint.opacity(active ? 0.105 : related ? 0.065 : hovered ? 0.04 : 0))
+            if active || related {
+                Capsule().fill(tint).frame(width: active ? 3 : 2)
+                    .padding(.vertical, 13).frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 3)
+            } else if !hovered {
+                Rule().opacity(contrast == .increased ? 1 : 0.66)
+                    .padding(.leading, 14).padding(.trailing, 14).frame(maxHeight: .infinity, alignment: .bottom)
+            }
         }
         .contentShape(Rectangle()).onHover { hovered = $0 }
+        .animation(still ? nil : .easeOut(duration: 0.14), value: related)
         .accessibilityElement(children: .contain)
     }
 
     private var words: some View {
         Text(highlighted(row.text, matching: query))
-            .font(.system(size: CGFloat(size.rawValue))).lineSpacing(6)
+            .font(.system(size: CGFloat(size.rawValue))).tracking(-0.08).lineSpacing(6)
             .foregroundStyle(row.pending ? Color.secondaryInk : Color.ink)
             .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -78,10 +89,11 @@ struct SpeechLine: View {
         if canEdit {
             Button(action: correct) {
                 Image(systemName: "pencil").font(.system(size: 14, weight: .medium))
-                    .frame(width: 30, height: 30).contentShape(Rectangle())
+                    .frame(width: 32, height: 32).contentShape(Rectangle())
+                    .background(hovered ? Color.leaf.opacity(0.09) : .clear, in: Circle())
             }
             .buttonStyle(.plain).foregroundStyle(hovered ? Color.leaf : Color.secondaryInk)
-            .opacity(hovered || contrast == .increased ? 1 : 0.75)
+            .opacity(hovered || contrast == .increased ? 1 : 0.84)
             .help(L("이 발언 수정", "Edit this remark"))
             .accessibilityLabel(L("\(name) 발언 수정", "Edit remark by \(name)"))
         }
@@ -92,7 +104,8 @@ struct SpeechLine: View {
             Button(action: play) {
                 HStack(spacing: 6) {
                     Image(systemName: heard ? "waveform" : "play.fill")
-                        .font(.system(size: 10, weight: .semibold)).frame(width: 12)
+                        .font(.system(size: 10, weight: .semibold)).frame(width: 18, height: 18)
+                        .background(hovered || heard ? Color.leaf.opacity(0.13) : .clear, in: Circle())
                     stamp
                 }
                 .foregroundStyle(hovered || heard ? Color.leaf : Color.secondaryInk)
@@ -105,7 +118,7 @@ struct SpeechLine: View {
     }
 
     private var stamp: some View {
-        Text(highlighted(time, matching: query)).font(.display(13, weight: .medium)).monospacedDigit().fixedSize()
+        Text(highlighted(time, matching: query)).font(.display(12, weight: .medium)).monospacedDigit().fixedSize()
     }
 
     @ViewBuilder private var nameLink: some View {

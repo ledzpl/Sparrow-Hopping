@@ -14,6 +14,7 @@ struct Sparrow: View {
     var alive = false
     /// A greeting is a single pose. Only a person speaking keeps flapping.
     var greeting = false
+    var lean: Double = 0
     @ViewState private var blinking = false
     @ViewState private var drawing = 0
     @Environment(\.accessibilityReduceMotion) private var still
@@ -29,6 +30,11 @@ struct Sparrow: View {
         Canvas { context, area in
             let s = area.width / 100
             context.scaleBy(x: s, y: s)
+            if lean != 0 {
+                context.translateBy(x: 50, y: 100)
+                context.rotate(by: .degrees(lean))
+                context.translateBy(x: -50, y: -100)
+            }
             draw(context)
         }
         .frame(width: size, height: size)
@@ -40,7 +46,7 @@ struct Sparrow: View {
             guard alive && !still && window != .inactive else { return }
             while !Task.isCancelled {
                 if singing && !greeting {
-                    try? await Task.sleep(for: .milliseconds(230))
+                    try? await Task.sleep(for: .milliseconds(275))
                     guard !Task.isCancelled else { return }
                     drawing = 1 - drawing
                 } else {
@@ -300,6 +306,8 @@ struct Sparrow: View {
 /// Crouch, stretch, hop and land softly whenever `beat` changes, unless Reduce Motion is on.
 struct Hop<Content: View>: View {
     let beat: Int
+    var rise: CGFloat = 15
+    var delay: TimeInterval = 0
     @ViewBuilder let content: () -> Content
     @Environment(\.accessibilityReduceMotion) private var still
 
@@ -316,16 +324,17 @@ struct Hop<Content: View>: View {
                 view.scaleEffect(x: 2 - pose.stretch, y: pose.stretch, anchor: .bottom).offset(y: -pose.height)
             } keyframes: { _ in
                 KeyframeTrack(\.height) {
-                    LinearKeyframe(0, duration: 0.09)
-                    CubicKeyframe(15, duration: 0.15)
+                    LinearKeyframe(0, duration: 0.09 + delay)
+                    CubicKeyframe(rise, duration: 0.15)
                     CubicKeyframe(0, duration: 0.14)
-                    CubicKeyframe(6, duration: 0.10)
+                    CubicKeyframe(rise * 0.30, duration: 0.10)
                     CubicKeyframe(0, duration: 0.10)
                 }
                 KeyframeTrack(\.stretch) {
-                    CubicKeyframe(0.84, duration: 0.09)
+                    LinearKeyframe(1, duration: 0.01 + delay)
+                    CubicKeyframe(0.90, duration: 0.08)
                     CubicKeyframe(1.10, duration: 0.15)
-                    CubicKeyframe(0.86, duration: 0.16)
+                    CubicKeyframe(0.90, duration: 0.16)
                     CubicKeyframe(1.04, duration: 0.10)
                     SpringKeyframe(1, duration: 0.25, spring: .bouncy)
                 }

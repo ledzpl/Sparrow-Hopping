@@ -11,8 +11,37 @@ import SwiftUI
         app.setActivationPolicy(.prohibited)
         Language.korean = true
         navigation()
+        contrast()
         try window(app)
-        print("Passed transcript navigation, library search, window layout and menu shortcuts")
+        print("Passed contrast, transcript navigation, library search, window layout and menu shortcuts")
+    }
+
+    static func contrast() {
+        for scheme in [ColorScheme.light, .dark] {
+            var env = EnvironmentValues()
+            env.colorScheme = scheme
+            func luminance(_ c: Color.Resolved) -> Float {
+                0.2126 * c.linearRed + 0.7152 * c.linearGreen + 0.0722 * c.linearBlue
+            }
+            precondition((luminance(Color.canvas.resolve(in: env)) < 0.5) == (scheme == .dark))
+            func check(_ ink: Color, _ surface: Color, highlight: Float = 0) {
+                let a = ink.resolve(in: env), b = surface.resolve(in: env)
+                let backdrop = Color.Resolved(red: b.red + (a.red - b.red) * highlight,
+                                              green: b.green + (a.green - b.green) * highlight,
+                                              blue: b.blue + (a.blue - b.blue) * highlight)
+                let x = luminance(a), y = luminance(backdrop)
+                let ratio = (max(x, y) + 0.05) / (min(x, y) + 0.05)
+                precondition(ratio >= 4.5, "Low contrast in \(scheme) mode: \(a) against \(backdrop), \(ratio)")
+            }
+            for color in [Color.ink, .secondaryInk, .leaf, .stopRed, .caution] { check(color, .canvas) }
+            check(.onPine, .pine)
+            check(.white, .recordRed)
+            check(.ink, .searchMark)
+            for id in 1...16 {
+                check(.speaker("s\(id)"), .panel)
+                check(.speaker("s\(id)"), .canvas, highlight: 0.105)
+            }
+        }
     }
 
     static func navigation() {
@@ -95,6 +124,13 @@ import SwiftUI
 
         press(",", 43)
         precondition(session.phase == .setup)
+        let previousSize = UserDefaults.standard.object(forKey: ReadingSize.key)
+        defer { UserDefaults.standard.set(previousSize, forKey: ReadingSize.key) }
+        UserDefaults.standard.set(ReadingSize.standard.rawValue, forKey: ReadingSize.key)
+        press("+", 24)
+        precondition(UserDefaults.standard.integer(forKey: ReadingSize.key) == ReadingSize.large.rawValue)
+        press("-", 27)
+        precondition(UserDefaults.standard.integer(forKey: ReadingSize.key) == ReadingSize.standard.rawValue)
         session.meeting = .sample
         // Closing an unsaved meeting would wait for an answer.
         session.saved = true
@@ -104,7 +140,12 @@ import SwiftUI
         let observer = NotificationCenter.default.publisher(for: AppMenu.find).sink {
             if let request = $0.object as? AppMenu.Find { requests.append(request) }
         }
-        defer { observer.cancel() }
+        var toggles = 0
+        let toggleObserver = NotificationCenter.default.publisher(for: AppMenu.toggleSpeakers).sink { _ in toggles += 1 }
+        defer {
+            observer.cancel()
+            toggleObserver.cancel()
+        }
         press("f", 3)
         settle { window.firstResponder is NSTextView }
         let editor = window.firstResponder as! NSTextView
@@ -114,6 +155,23 @@ import SwiftUI
         press("G", 5, shift: true)
         precondition(requests == [.show, .next, .previous])
         precondition(editor.string == "입구")
+        // Measure the visible transcript itself, not just delivery of the menu action.
+        func transcriptHeight(_ view: NSView) -> CGFloat {
+            if let scroll = view as? NSScrollView { return scroll.contentSize.height }
+            return view.subviews.map(transcriptHeight).max() ?? 0
+        }
+        let expanded = transcriptHeight(window.contentView!)
+        precondition(expanded > 0)
+        press("F", 3, shift: true)
+        settle { transcriptHeight(window.contentView!) >= expanded + 76 }
+        press("F", 3, shift: true)
+        settle { abs(transcriptHeight(window.contentView!) - expanded) < 1 }
+        precondition(toggles == 2 && editor.string == "입구" && window.firstResponder === editor)
+        press("-", 27)
+        precondition(UserDefaults.standard.integer(forKey: ReadingSize.key) == ReadingSize.small.rawValue)
+        press("0", 29)
+        precondition(UserDefaults.standard.integer(forKey: ReadingSize.key) == ReadingSize.standard.rawValue)
+        precondition(session.meeting == .sample)
         press("n", 45)
         precondition(session.meeting.rows.isEmpty && !session.phase.active)
 

@@ -15,6 +15,8 @@ struct MeetingView: View {
     @ViewState private var target: Int?
     @ViewState private var jumps = 0
     @ViewState private var searching = false
+    @ViewState private var folded = false
+    @ViewState private var hoveredSpeaker: String?
     @FocusState private var searchFocused: Bool
     @ViewState private var query = ""
     @ViewState private var find = TranscriptFind()
@@ -28,9 +30,9 @@ struct MeetingView: View {
             if session.meeting.rows.isEmpty {
                 Welcome(session: session).transition(.opacity)
             } else {
-                Flock(session: session, selected: target, matches: find.matches,
+                Flock(session: session, selected: target, matches: find.matches, folded: folded, hovered: $hoveredSpeaker,
                       rename: { editing = EditorChoice(uid: $0) }, jump: jump)
-                    .transition(.opacity.combined(with: .offset(y: -8)))
+                    .zIndex(0.5).transition(.opacity.combined(with: .offset(y: -8)))
                 if searching {
                     TranscriptFindBar(query: $query, find: find, step: stepMatch, close: closeSearch,
                                       focused: $searchFocused)
@@ -44,6 +46,9 @@ struct MeetingView: View {
         .foregroundStyle(Color.ink).background(Color.canvas)
         .animation(still ? nil : .easeOut(duration: 0.22), value: session.meeting.rows.isEmpty)
         .sheet(item: $editing) { choice in Editor(session: session, choice: choice) }
+        .onReceive(NotificationCenter.default.publisher(for: AppMenu.toggleSpeakers)) { _ in
+            if !session.meeting.rows.isEmpty && editing == nil { toggleSpeakers() }
+        }
         .onReceive(NotificationCenter.default.publisher(for: AppMenu.find)) { notification in
             guard !session.meeting.rows.isEmpty, editing == nil,
                   let request = notification.object as? AppMenu.Find else { return }
@@ -61,6 +66,7 @@ struct MeetingView: View {
         }
         .onChange(of: session.meeting) { _, meeting in
             if let target, !meeting.rows.indices.contains(target) { self.target = nil }
+            if let hoveredSpeaker, !meeting.participants.contains(hoveredSpeaker) { self.hoveredSpeaker = nil }
             guard searching else { return }
             if meeting.rows.isEmpty { return closeSearch() }
             let previous = find.current
@@ -71,6 +77,8 @@ struct MeetingView: View {
         .onChange(of: session.phase) { _, phase in
             if phase == .idle {
                 closeSearch()
+                folded = false
+                hoveredSpeaker = nil
                 follow = true
             }
         }
@@ -82,6 +90,11 @@ struct MeetingView: View {
             let below = page.isFlipped ? page.frame.height - shown.maxY : shown.minY
             follow = below < 36
         }
+    }
+
+    private func toggleSpeakers() {
+        hoveredSpeaker = nil
+        withAnimation(still ? nil : .easeInOut(duration: 0.23)) { folded.toggle() }
     }
 
     private func jump(_ index: Int) {
@@ -108,34 +121,53 @@ struct MeetingView: View {
         WindowBar(title: title, privacy: session.phase != .idle) {
             if session.phase == .idle {
                 Button { session.showLibrary() } label: {
-                    Label(session.kept > 0 ? L("회의록 \(session.kept)", "Meetings \(session.kept)") : L("회의록", "Meetings"), systemImage: "books.vertical")
+                    HStack(spacing: 7) {
+                        Label(L("회의록", "Meetings"), systemImage: "books.vertical.fill")
+                        if session.kept > 0 {
+                            Text("\(session.kept)").font(.display(12, weight: .semibold))
+                                .monospacedDigit().foregroundStyle(Color.secondaryInk)
+                        }
+                    }
                 }.buttonStyle(BarButton())
-                    .help(L("저장된 회의록 보기 ⌘L", "Show kept meetings ⌘L"))
+                    .help(L("저장된 회의록 보기 ⌘L", "Show saved meetings ⌘L"))
                 Button { session.error = ""; session.phase = .setup } label: {
-                    Label(L("설정", "Settings"), systemImage: "gearshape").labelStyle(.iconOnly)
+                    Label(L("설정", "Settings"), systemImage: "gearshape")
                 }.buttonStyle(BarButton(iconOnly: true))
-                    .help(L("저장된 목소리 관리 및 내장 모델 점검 ⌘,", "Manage saved voices and check the built-in models ⌘,"))
+                    .help(L("설정 ⌘,", "Settings ⌘,"))
             } else if !session.meeting.rows.isEmpty {
-                Button {
-                    if searching { closeSearch() } else { searching = true }
-                } label: {
-                    Label(L("전문 검색", "Find in transcript"), systemImage: "magnifyingglass").labelStyle(.iconOnly)
-                }.buttonStyle(BarButton(selected: searching, iconOnly: true))
-                    .help(L("전문 검색 ⌘F", "Find in transcript ⌘F"))
-                ReadingSizeMenu()
-                Button { session.copyText() } label: {
-                    Label(session.copied ? L("복사됨", "Copied") : L("복사", "Copy"), systemImage: session.copied ? "checkmark" : "doc.on.doc")
-                }.buttonStyle(BarButton(iconOnly: layout.narrow)).help(L("전문 복사 ⇧⌘C", "Copy transcript ⇧⌘C"))
-                if session.phase != .finished {
-                    Button { session.save() } label: {
-                        Label(session.saved ? L("내보냄", "Exported") : L("TXT 내보내기", "Export TXT"),
-                              systemImage: session.saved ? "checkmark" : "square.and.arrow.up")
-                    }.buttonStyle(BarButton(iconOnly: layout.narrow))
-                        .help(L("전문을 TXT로 내보내기 ⌘S", "Export transcript as TXT ⌘S"))
+                BarGroup {
+                    Button {
+                        if searching { closeSearch() } else { searching = true }
+                    } label: {
+                        Label(L("전문 검색", "Find in transcript"), systemImage: "magnifyingglass")
+                    }.buttonStyle(BarButton(selected: searching, iconOnly: true, grouped: true))
+                        .help(L("전문 검색 ⌘F", "Find in transcript ⌘F"))
+                    ReadingSizeMenu()
+                    let label = folded ? L("화자 보기", "Show speakers") : L("화자 접기", "Hide speakers")
+                    Button(action: toggleSpeakers) {
+                        Label(label, systemImage: folded ? "person.2.fill" : "person.2")
+                    }.buttonStyle(BarButton(selected: folded, iconOnly: true, grouped: true))
+                        .help(label + " ⇧⌘F")
                 }
-            }
-            if session.phase == .finished && (session.hasRecording || !session.meeting.rows.isEmpty) {
-                ExportMenu(session: session)
+                BarGroup {
+                    Button { session.copyText() } label: {
+                        Label(session.copied ? L("복사됨", "Copied") : L("복사", "Copy"),
+                              systemImage: session.copied ? "checkmark" : "doc.on.doc")
+                    }.buttonStyle(BarButton(iconOnly: layout.narrow, grouped: true))
+                        .help(L("전문 복사 ⇧⌘C", "Copy transcript ⇧⌘C"))
+                    Rule(vertical: true).frame(height: 16)
+                    if session.phase == .finished {
+                        ExportMenu(session: session)
+                    } else {
+                        Button { session.save() } label: {
+                            Label(session.saved ? L("내보냄", "Exported") : L("TXT 내보내기", "Export TXT"),
+                                  systemImage: session.saved ? "checkmark" : "square.and.arrow.up")
+                        }.buttonStyle(BarButton(iconOnly: layout.narrow, grouped: true))
+                            .help(L("전문을 TXT로 내보내기 ⌘S", "Export transcript as TXT ⌘S"))
+                    }
+                }
+            } else if session.phase == .finished && session.hasRecording {
+                BarGroup { ExportMenu(session: session) }
             }
         }
     }
@@ -161,7 +193,7 @@ struct MeetingView: View {
                         SpeechLine(row: row, number: snapshot.number(row.speaker), name: snapshot.name(row.speaker),
                                    continues: index > 0 && snapshot.rows[index - 1].speaker == row.speaker,
                                    marked: target == index || (session.phase == .live && follow && index == snapshot.rows.count - 1), heard: session.playingRow == index,
-                                   size: readingSize, query: query,
+                                   size: readingSize, query: query, related: row.speaker == hoveredSpeaker,
                                    canEdit: session.phase == .finished,
                                    play: session.phase == .finished && session.hasRecording ? { session.play(from: row.start) } : nil,
                                    rename: { editing = EditorChoice(uid: row.speaker) },
@@ -169,7 +201,11 @@ struct MeetingView: View {
                             .id(index)
                     }
                     Color.clear.frame(height: 12).id("latest")
-                }.frame(maxWidth: 866).padding(.horizontal, layout.narrow ? 12 : 32).padding(.top, 5).frame(maxWidth: .infinity)
+                }.frame(maxWidth: 880).padding(.horizontal, layout.narrow ? 12 : 32).padding(.top, 4).frame(maxWidth: .infinity)
+            }
+            .onChange(of: folded) { _, _ in
+                if session.phase == .live && follow { proxy.scrollTo("latest", anchor: .bottom) }
+                else if let index = target ?? session.playingRow { proxy.scrollTo(index, anchor: .center) }
             }
             .onChange(of: session.through, initial: true) { _, _ in
                 if follow && session.phase == .live { proxy.scrollTo("latest", anchor: .bottom) }

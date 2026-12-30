@@ -167,7 +167,10 @@ final class Session: ObservableObject {
 
     /// Something about the microphone that is better changed before the meeting.
     var inputAdvice: String? {
-        guard let input else { return L("연결된 마이크가 없습니다.", "No microphone is connected.") }
+        guard let input else {
+            return L("마이크를 연결하거나 시스템 설정의 사운드에서 입력 장치를 확인해 주세요.",
+                     "Connect a microphone or check your input device in System Settings under Sound.")
+        }
         if input.volume == 0 { return L("입력 음량이 0입니다. 시스템 설정의 사운드에서 높여 주세요.", "The input volume is 0. Raise it in System Settings, under Sound.") }
         if input.bluetooth { return L("블루투스 마이크는 음질이 낮고 한 사람의 목소리에 맞춰져 있습니다. 내장 또는 USB 마이크를 권합니다.", "Bluetooth microphones have lower quality and favor one person. A built-in or USB microphone is better.") }
         return nil

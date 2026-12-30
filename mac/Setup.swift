@@ -18,71 +18,25 @@ struct Setup: View {
                         .disabled(busy).keyboardShortcut(.defaultAction)
                 }
             }
-            WaitingWire(names: session.book.people.map(\.name), compact: true).frame(height: layout.short ? 118 : 155)
+            if !layout.short {
+                let names = session.book.enabled ? session.book.people.map(\.name) : []
+                WaitingWire(names: names, clearance: names.isEmpty ? 16 : 39)
+                    .frame(height: names.isEmpty ? 110 : 122)
+            }
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    section("lock.shield", L("오프라인 처리와 암호화", "Offline and Encrypted")) {
-                        Text(L("이 Mac에서만 음성을 처리하고 전문과 녹음, 목소리 특징은 AES-256으로 암호화합니다.",
-                               "Speech is processed on this Mac. Transcripts, recordings and voice traits are encrypted with AES-256."))
-                    } control: {
-                        Button { privacy = true } label: {
-                            Label(L("자세히", "Details"), systemImage: "info.circle")
-                        }.buttonStyle(Outline())
-                            .popover(isPresented: $privacy) { PrivacyDetail() }
-                    }
-                    Rule().padding(.leading, 52)
-                    section("person.wave.2", L("목소리 기억", "Voice Memory")) {
-                        memoryNote
-                    } control: {
-                        memoryControls
-                    }
-                    Rule().padding(.leading, 52)
-                    section("key", L("암호 키 백업", "Key Backup")) {
-                        Text(L("키를 잃으면 회의록을 열 수 없습니다. 암호로 보호한 백업을 다른 곳에 보관하세요.",
-                               "Without the key, no meeting can be opened. Keep a password-protected backup somewhere else."))
-                    } control: {
-                        HStack(spacing: 8) {
-                            Button(L("백업", "Back Up")) { keySheet = .backup }.buttonStyle(Outline())
-                            Button(L("복원", "Restore")) { keySheet = .restore }.buttonStyle(Outline())
-                        }.disabled(busy)
-                    }
-                    Rule().padding(.leading, 52)
-                    section("textformat.size", L("전문 글자 크기", "Transcript Text Size")) {
-                        Text(L("오늘 회의를 시작하겠습니다.", "Let’s start today’s meeting."))
-                            .font(.system(size: CGFloat(readingSize.rawValue))).foregroundStyle(Color.ink)
-                    } control: {
-                        if layout.narrow { textSize.pickerStyle(.menu) }
-                        else { textSize.pickerStyle(.segmented) }
-                    }
-                    Rule().padding(.leading, 52)
-                    section("cpu", L("내장 모델", "Built-in Models")) {
-                        Text(L("14개 언어의 음성 인식에 Cohere Transcribe 2.0을, 화자 구분에 pyannote Community-1을 사용합니다.",
-                               "Cohere Transcribe 2.0 transcribes speech in 14 languages and pyannote Community-1 distinguishes speakers."))
-                        status
-                    } control: {
-                        if busy {
-                            Button(L("점검 취소", "Cancel Check")) { session.reset() }.buttonStyle(Outline())
-                        } else if session.installed {
-                            Button(L("점검", "Check")) { session.checkModels() }.buttonStyle(Outline())
-                                .help(L("마이크를 켜지 않고 파일과 실행을 확인합니다.", "Checks the files and runs the models without turning on the mic."))
-                        }
-                    }
-                    Rule().padding(.leading, 52)
-                    section("stethoscope", L("문제 해결", "Troubleshooting")) {
-                        Text(L("오류 기록을 파일로 저장합니다. 이름, 발언, 소리는 들어 있지 않습니다.",
-                               "Saves a log of errors. It contains no names, words or sound."))
-                    } control: {
-                        Button(L("기록 저장", "Save Log")) { session.saveDiagnostics() }.buttonStyle(Outline())
-                    }
+                VStack(spacing: layout.short ? 11 : 15) {
+                    if !session.installed { diagnostics }
+                    privacySettings
+                    transcriptSettings
+                    if session.installed { diagnostics }
                 }
-                .padding(.horizontal, layout.narrow ? 18 : 26).padding(.vertical, 4)
-                .modifier(Surface(radius: 23)).frame(maxWidth: 734).padding(.horizontal, layout.narrow ? 16 : 40)
-                .padding(.top, layout.short ? 10 : 28).padding(.bottom, 28).frame(maxWidth: .infinity)
+                .frame(maxWidth: 786).padding(.horizontal, layout.narrow ? 16 : 40)
+                .padding(.top, layout.short ? 11 : 5).padding(.bottom, 20).frame(maxWidth: .infinity)
             }
             .scrollBounceBehavior(.basedOnSize)
         }
         .foregroundStyle(Color.ink)
-        .background(alignment: .top) { Sky(compact: true).frame(height: layout.short ? 225 : 282) }
+        .background(alignment: .top) { Sky(compact: true).frame(height: layout.short ? 162 : 237) }
         .background(Color.canvas)
         .sheet(isPresented: $managing) { VoiceList(session: session) }
         .sheet(item: $keySheet) { KeySheet(session: session, mode: $0) }
@@ -94,6 +48,78 @@ struct Setup: View {
                    "Voice traits of people you name are saved on this Mac. They can identify a person, so tell participants and get their consent."))
         }
         .onExitCommand { if !busy && session.installed { session.reset() } }
+    }
+
+    private func group<Rows: View>(@ViewBuilder rows: () -> Rows) -> some View {
+        VStack(alignment: .leading, spacing: 0, content: rows)
+            .padding(.horizontal, layout.narrow ? 16 : 22)
+            .modifier(Surface(radius: 21))
+    }
+
+    private var privacySettings: some View {
+        group {
+            section("lock.shield.fill", tint: .leaf, L("오프라인 처리와 암호화", "Offline and Encrypted")) {
+                Text(L("이 Mac에서만 음성을 처리하고 전문과 녹음, 목소리 특징은 AES-256으로 암호화합니다.",
+                       "Speech is processed on this Mac. Transcripts, recordings and voice traits are encrypted with AES-256."))
+            } control: {
+                Button { privacy = true } label: {
+                    Label(L("자세히", "Details"), systemImage: "info.circle")
+                }.buttonStyle(Outline())
+                    .popover(isPresented: $privacy) { PrivacyDetail() }
+            }
+            Rule().padding(.leading, 52)
+            section("person.wave.2.fill", tint: .speaker("s1"), L("목소리 기억", "Voice Memory")) {
+                memoryNote
+            } control: {
+                memoryControls
+            }
+            Rule().padding(.leading, 52)
+            section("key.fill", tint: .speaker("s3"), L("암호 키 백업", "Key Backup")) {
+                Text(L("키를 잃으면 회의록을 열 수 없습니다. 백업에 암호를 걸어 따로 보관하세요.",
+                       "You need this key to open meetings. Keep a password-protected copy somewhere safe."))
+            } control: {
+                HStack(spacing: 8) {
+                    Button(L("백업", "Back Up")) { keySheet = .backup }.buttonStyle(Outline())
+                    Button(L("복원", "Restore")) { keySheet = .restore }.buttonStyle(Outline())
+                }.disabled(busy)
+            }
+        }
+    }
+
+    private var transcriptSettings: some View {
+        group {
+            section("textformat.size", tint: .speaker("s4"), L("전문 글자 크기", "Transcript Text Size")) {
+                Text(L("오늘 회의를 시작하겠습니다.", "Let’s start today’s meeting."))
+                    .font(.system(size: CGFloat(readingSize.rawValue))).foregroundStyle(Color.ink)
+            } control: {
+                if layout.narrow { textSize.pickerStyle(.menu) }
+                else { textSize.pickerStyle(.segmented) }
+            }
+        }
+    }
+
+    private var diagnostics: some View {
+        group {
+            section("cpu", tint: .leaf, L("내장 모델", "Built-in Models")) {
+                Text(L("Cohere Transcribe 2.0이 14개 언어를 받아쓰고 pyannote Community-1이 화자를 구분합니다.",
+                       "Cohere Transcribe 2.0 transcribes speech in 14 languages and pyannote Community-1 distinguishes speakers."))
+                status
+            } control: {
+                if busy {
+                    Button(L("점검 취소", "Cancel Check")) { session.reset() }.buttonStyle(Outline())
+                } else if session.installed {
+                    Button(L("점검", "Check")) { session.checkModels() }.buttonStyle(Outline())
+                        .help(L("마이크를 켜지 않고 파일과 실행을 확인합니다.", "Checks the files and runs the models without turning on the mic."))
+                }
+            }
+            Rule().padding(.leading, 52)
+            section("stethoscope", tint: .speaker("s1"), L("문제 해결", "Troubleshooting")) {
+                Text(L("오류 기록을 파일로 저장합니다. 이름, 발언, 소리는 들어 있지 않습니다.",
+                       "Saves a log of errors. It contains no names, words or sound."))
+            } control: {
+                Button(L("기록 저장", "Save Log")) { session.saveDiagnostics() }.buttonStyle(Outline())
+            }
+        }
     }
 
     private var textSize: some View {
@@ -152,21 +178,18 @@ struct Setup: View {
         }
     }
 
-    private func section<Content: View, Control: View>(_ symbol: String, _ title: String,
+    private func section<Content: View, Control: View>(_ symbol: String, tint: Color, _ title: String,
                     @ViewBuilder content: () -> Content, @ViewBuilder control: () -> Control) -> some View {
         HStack(spacing: 16) {
-            Image(systemName: symbol).font(.system(size: 18, weight: .medium))
-                .foregroundStyle(Color.leaf).frame(width: 36, height: 36)
-                .background(Color.leaf.opacity(0.09), in: RoundedRectangle(cornerRadius: 12))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
+            SymbolTile(symbol: symbol, tint: tint)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
                 content()
             }
             .font(.system(size: 13)).foregroundStyle(Color.secondaryInk).lineSpacing(3)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             control().fixedSize()
-        }.padding(.vertical, layout.short ? 12 : 21)
+        }.padding(.vertical, layout.short ? 11 : 15)
     }
 }
