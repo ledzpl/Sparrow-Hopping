@@ -21,7 +21,7 @@ struct WindowLayout: EnvironmentKey, Equatable {
 final class Presence: ObservableObject {
     /// On a screen and not covered. What answers the meeting, such as a hop, moves only then.
     @Published var onScreen = false
-    /// Also the app in front. What moves by itself, such as the clouds, moves only then.
+    /// In front with Low Power Mode off. Only then do the clouds and water move.
     @Published var watched = false
 }
 
@@ -82,6 +82,7 @@ struct MainView: View {
 /// SwiftUI controls. The window size includes the title bar.
 @MainActor class MeetingWindow: NSWindow {
     let presence = Presence()
+    private var visibilityObservers: [NSObjectProtocol] = []
 
     init(session: Session, size: NSSize = WindowLayout.initial) {
         let frame = NSRect(origin: .zero, size: size)
@@ -103,16 +104,26 @@ struct MainView: View {
         host.sizingOptions = [.minSize]
         contentView = host
         let center = NotificationCenter.default
-        for (name, sender) in [(NSWindow.didChangeOcclusionStateNotification, self as AnyObject),
-                               (NSApplication.didBecomeActiveNotification, NSApp), (NSApplication.didResignActiveNotification, NSApp)] {
+        let changes: [(Notification.Name, AnyObject?)] = [
+            (NSWindow.didChangeOcclusionStateNotification, self),
+            (NSApplication.didBecomeActiveNotification, NSApp),
+            (NSApplication.didResignActiveNotification, NSApp),
+            (.NSProcessInfoPowerStateDidChange, nil)
+        ]
+        visibilityObservers = changes.map { name, sender in
             center.addObserver(forName: name, object: sender, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.look() }
             }
         }
     }
 
+    deinit {
+        for observer in visibilityObservers { NotificationCenter.default.removeObserver(observer) }
+    }
+
     private func look() {
-        let onScreen = occlusionState.contains(.visible), watched = onScreen && NSApp.isActive
+        let onScreen = occlusionState.contains(.visible)
+        let watched = onScreen && NSApp.isActive && !ProcessInfo.processInfo.isLowPowerModeEnabled
         if presence.onScreen != onScreen { presence.onScreen = onScreen }
         if presence.watched != watched { presence.watched = watched }
     }

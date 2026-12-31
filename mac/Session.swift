@@ -172,7 +172,10 @@ final class Session: ObservableObject {
                      "Connect a microphone or check your input device in System Settings under Sound.")
         }
         if input.volume == 0 { return L("입력 음량이 0입니다. 시스템 설정의 사운드에서 높여 주세요.", "The input volume is 0. Raise it in System Settings, under Sound.") }
-        if input.bluetooth { return L("블루투스 마이크는 음질이 낮고 한 사람의 목소리에 맞춰져 있습니다. 내장 또는 USB 마이크를 권합니다.", "Bluetooth microphones have lower quality and favor one person. A built-in or USB microphone is better.") }
+        if input.bluetooth {
+            return L("여러 사람의 목소리를 고르게 담으려면 내장 또는 USB 마이크를 권합니다.",
+                     "A built-in or USB mic can pick up everyone around the table more clearly.")
+        }
         return nil
     }
 

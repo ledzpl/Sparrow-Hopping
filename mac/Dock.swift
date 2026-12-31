@@ -29,8 +29,8 @@ struct Dock: View {
             controls.fixedSize()
         }
         .padding(.leading, layout.narrow ? 14 : 20).padding(.trailing, layout.narrow ? 12 : 16).padding(.vertical, 11)
-        .frame(minHeight: layout.short ? 71 : 82).frame(maxWidth: 880)
-        .modifier(Surface(radius: 25, floating: true))
+        .frame(minHeight: layout.short ? 71 : 82).frame(maxWidth: 888)
+        .modifier(Surface(radius: layout.short ? 23 : 27, floating: true))
         .padding(.horizontal, layout.narrow ? 12 : 32).padding(.top, 8).padding(.bottom, layout.short ? 12 : 18)
         // One dock for the whole meeting. Only what it holds changes.
         .animation(still || !onScreen ? nil : .smooth(duration: 0.3), value: session.phase)
@@ -75,8 +75,9 @@ struct Dock: View {
         case .finishing:
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 12) {
-                    ProgressView(value: session.progress).progressViewStyle(.linear).tint(Color.leaf)
+                    ProgressView(value: session.progress).progressViewStyle(AnalysisProgress())
                         .accessibilityLabel(L("최종 분석 진행률", "Final analysis progress"))
+                        .animation(still || !onScreen ? nil : .smooth(duration: 0.35), value: session.progress)
                     Text("\(Int(session.progress * 100))%").font(.display(13, weight: .semibold)).monospacedDigit()
                         .contentTransition(.numericText(value: session.progress))
                         .animation(still || !onScreen ? nil : .snappy(duration: 0.3), value: Int(session.progress * 100))
@@ -130,6 +131,18 @@ struct Dock: View {
                 }
             }
         }
+    }
+}
+
+private struct AnalysisProgress: ProgressViewStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        GeometryReader { area in
+            let fraction = min(1, max(0, configuration.fractionCompleted ?? 0))
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.subtle)
+                Capsule().fill(Color.leaf.gradient).frame(width: area.size.width * fraction)
+            }
+        }.frame(height: 8)
     }
 }
 
@@ -209,8 +222,9 @@ struct PlayerBar: View {
 
 struct Note: View {
     let text: String
+    var color: Color = .secondaryInk
     var body: some View {
-        Text(text).font(.system(size: 12)).lineSpacing(2).foregroundStyle(Color.secondaryInk).help(text)
+        Text(text).font(.system(size: 12)).lineSpacing(2).foregroundStyle(color).help(text)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -229,7 +243,7 @@ private struct FollowStyle: ToggleStyle {
                 .foregroundStyle(configuration.isOn ? Color.leaf : Color.onPine)
                 .padding(.horizontal, layout.narrow ? 8 : 11).frame(height: 30)
                 .background(configuration.isOn ? Color.leaf.opacity(hovered ? 0.15 : 0.09) : Color.pine,
-                            in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                            in: Capsule())
                 .contentShape(Rectangle())
         }.buttonStyle(.plain).onHover { hovered = $0 }
             .animation(still ? nil : .snappy(duration: 0.22), value: configuration.isOn)
@@ -241,9 +255,13 @@ private struct FollowStyle: ToggleStyle {
 private struct Elapsed: View {
     @ObservedObject var clock: Clock
     @Environment(\.windowLayout) private var layout
+    @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.watched) private var watched
     var body: some View {
+        let seconds = clock.elapsed / 1_000
         Text(timestamp(clock.elapsed)).font(.display(layout.narrow ? 21 : 25, weight: .semibold))
-            .monospacedDigit()
+            .monospacedDigit().contentTransition(.numericText(value: Double(seconds)))
+            .animation(still || !watched ? nil : .snappy(duration: 0.22), value: seconds)
     }
 }
 
@@ -255,9 +273,9 @@ private struct Meter: View {
             guard !samples.isEmpty else { return }
             // Fit the same interval of real input to the available width.
             // Interpolate rather than stretch the individual bars on wide windows.
-            let count = max(2, Int(size.width / 5))
+            let count = max(2, Int(size.width / 4.5))
             let step = size.width / CGFloat(count)
-            let width = min(3, step * 0.56)
+            let width = min(3, step * 0.61)
             for i in 0..<count {
                 let fraction = Double(i) / Double(count - 1)
                 let position = fraction * Double(samples.count - 1)
@@ -284,16 +302,15 @@ private struct LiveNote: View {
     @Environment(\.windowLayout) private var layout
 
     var body: some View {
-        let text = message
-        if let text {
+        if let message {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) {
                     microphone
-                    Note(text: text)
+                    guidance(message)
                 }.fixedSize(horizontal: true, vertical: false)
                 VStack(alignment: .leading, spacing: 4) {
                     microphone
-                    Note(text: text)
+                    guidance(message)
                 }
             }
         } else {
@@ -308,6 +325,20 @@ private struct LiveNote: View {
         }
     }
 
+    /// A change of microphone or a problem with the sound needs more
+    /// prominence than the usual note about the transcript.
+    @ViewBuilder private func guidance(_ message: (text: String, warning: Bool)) -> some View {
+        if !message.warning {
+            Note(text: message.text)
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 11)).foregroundStyle(Color.caution).accessibilityHidden(true)
+                Note(text: message.text, color: .caution)
+            }
+        }
+    }
+
     @ViewBuilder private var microphone: some View {
         if !session.micName.isEmpty {
             Label(session.micName, systemImage: "mic.fill").lineLimit(1).truncationMode(.middle)
@@ -315,7 +346,7 @@ private struct LiveNote: View {
         }
     }
 
-    private var message: String? {
+    private var message: (text: String, warning: Bool)? {
         let delay = max(0, clock.elapsed - session.through) / 1000
         let text: String
         if !session.missingParts.isEmpty { text = L("녹음은 계속되지만 중간 저장에 실패했습니다. 회의를 마칠 때까지 앱을 끄지 마세요.", "Still recording, but saving along the way failed. Keep the app open until the meeting ends.") }
@@ -326,9 +357,9 @@ private struct LiveNote: View {
         else if delay >= 12 && session.liveText != .preparing {
             text = L("약 \(delay)초 전까지 처리했습니다. 종료 후 전체 녹음을 다시 확인합니다.", "Processed up to about \(delay) seconds ago. The full recording is checked again at the end.")
         } else {
-            return session.voiceNote
+            return session.voiceNote.map { ($0, false) }
         }
-        return text
+        return (text, true)
     }
 }
 

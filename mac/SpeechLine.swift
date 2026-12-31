@@ -29,9 +29,9 @@ struct SpeechLine: View {
 
     private var stacked: Bool { layout.narrow || size == .extraLarge }
     private var inset: CGFloat { layout.narrow ? 12 : 18 }
-    private var vertical: CGFloat { layout.short ? 8 : 11 }
-    private var timeWidth: CGFloat { play == nil ? 88 : 104 }
-    private var nameWidth: CGFloat { size.rawValue >= 20 ? 135 : 118 }
+    private var vertical: CGFloat { layout.short ? 7 : 10 }
+    private var timeWidth: CGFloat { play == nil ? 84 : 111 }
+    private var nameWidth: CGFloat { size.rawValue >= 20 ? 136 : 113 }
 
     var body: some View {
         Group {
@@ -39,9 +39,10 @@ struct SpeechLine: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 10) {
                         nameLink
-                        timeLink
                         Spacer(minLength: 0)
-                        controls
+                        signals
+                        timeLink
+                        editButton
                     }
                     words.padding(.leading, 27)
                 }
@@ -50,7 +51,8 @@ struct SpeechLine: View {
                     timeLink.frame(width: timeWidth, alignment: .leading)
                     nameLink.frame(width: nameWidth, alignment: .leading)
                     words.padding(.leading, 9)
-                    controls
+                    signals
+                    editButton
                 }
             }
         }
@@ -69,31 +71,37 @@ struct SpeechLine: View {
             }
         }
         .contentShape(Rectangle()).onHover { hovered = $0 }
+        .animation(still || !onScreen ? nil : .easeOut(duration: 0.12), value: hovered)
         .animation(still || !onScreen ? nil : .easeOut(duration: 0.14), value: related)
         .animation(still || !onScreen ? nil : .easeOut(duration: 0.14), value: active)
         .accessibilityElement(children: .contain)
     }
 
     @ViewBuilder private var focus: some View {
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        if active || related {
-            shape.fill(LinearGradient(colors: [tint.opacity(active ? 0.10 : 0.065), tint.opacity(active ? 0.055 : 0.025)],
+        let shape = RoundedRectangle(cornerRadius: 15, style: .continuous)
+        if active || related || hovered {
+            let shade: Double = active ? 0.104 : related ? 0.068 : 0.045
+            shape.fill(LinearGradient(colors: [tint.opacity(shade), tint.opacity(shade * 0.42)],
                                       startPoint: .leading, endPoint: .trailing))
-                .overlay(shape.strokeBorder(tint.opacity(contrast == .increased ? 1 : active ? 0.15 : 0)))
-        } else if hovered {
-            shape.fill(Color.ink.opacity(0.038))
+                .overlay(shape.strokeBorder(tint.opacity(contrast == .increased ? 1 : 0)))
+                .overlay(alignment: .leading) {
+                    if active {
+                        Capsule().fill(tint).frame(width: 3).padding(.vertical, 12).padding(.leading, 1)
+                    }
+                }
         }
     }
 
     private var words: some View {
         Text(highlighted(row.text, matching: query))
-            .font(.system(size: CGFloat(size.rawValue))).tracking(-0.06).lineSpacing(6)
+            .font(.system(size: CGFloat(size.rawValue), weight: .regular))
+            .tracking(-0.08).lineSpacing(6)
             .foregroundStyle(row.pending && !active ? Color.secondaryInk : Color.ink)
             .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    @ViewBuilder private var controls: some View {
+    @ViewBuilder private var signals: some View {
         if row.overlap || row.pending {
             HStack(spacing: 5) {
                 if row.overlap {
@@ -106,6 +114,9 @@ struct SpeechLine: View {
                 }
             }.padding(.leading, 10)
         }
+    }
+
+    @ViewBuilder private var editButton: some View {
         if let correct {
             Button(action: correct) {
                 Image(systemName: "pencil").font(.system(size: 14, weight: .medium))
@@ -113,7 +124,7 @@ struct SpeechLine: View {
                     .background(hovered ? Color.leaf.opacity(0.09) : .clear, in: Circle())
             }
             .buttonStyle(.plain).foregroundStyle(hovered ? Color.leaf : Color.secondaryInk)
-            .padding(.leading, 6)
+            .padding(.leading, stacked ? 0 : 6)
             .opacity(hovered || contrast == .increased ? 1 : 0.75)
             .help(L("이 발언 수정", "Edit this remark"))
             .accessibilityLabel(L("\(name) 발언 수정", "Edit remark by \(name)"))
@@ -123,18 +134,19 @@ struct SpeechLine: View {
     @ViewBuilder private var timeLink: some View {
         if let play {
             Button(action: play) {
-                HStack(spacing: 6) {
+                HStack(spacing: 4) {
                     Image(systemName: heard ? "waveform" : "play.fill")
-                        .font(.system(size: heard ? 12 : 9, weight: .semibold)).frame(width: 20, height: 20)
-                        .background(hovered || heard ? Color.leaf.opacity(0.13) : Color.ink.opacity(0.045), in: Circle())
+                        .font(.system(size: heard ? 12 : 9, weight: .semibold)).frame(width: 14, height: 17)
                     stamp
                 }
-                .foregroundStyle(hovered || heard ? Color.leaf : Color.secondaryInk)
-                .frame(height: 28).contentShape(Rectangle())
+                .padding(.horizontal, 8).frame(height: 26)
+                .foregroundStyle(hovered || heard ? tint : Color.secondaryInk)
+                .background((hovered || heard ? tint : Color.ink).opacity(0.048), in: Capsule())
+                .contentShape(Rectangle())
             }.buttonStyle(.plain).help(L("여기부터 재생", "Play from here"))
                 .accessibilityLabel(L("\(time)부터 재생", "Play from \(time)"))
         } else {
-            stamp.foregroundStyle(active ? tint : Color.secondaryInk)
+            stamp.foregroundStyle(active || hovered ? tint : Color.secondaryInk)
         }
     }
 
@@ -166,8 +178,11 @@ struct SpeechLine: View {
                     Image(systemName: heard || row.pending ? "waveform" : "arrow.right")
                         .font(.system(size: 10, weight: .bold)).foregroundStyle(Color.canvas)
                 } else {
+                    let diameter: CGFloat = continues ? 6 : 9
+                    Circle().fill(tint.opacity(continues ? 0.08 : 0.13))
+                        .frame(width: diameter + 6, height: diameter + 6)
                     Circle().fill(Color.speaker(row.speaker, scarf: true))
-                        .frame(width: continues ? 6 : 9, height: continues ? 6 : 9)
+                        .frame(width: diameter, height: diameter)
                 }
             }
             .frame(width: 20, height: 20).accessibilityHidden(true)

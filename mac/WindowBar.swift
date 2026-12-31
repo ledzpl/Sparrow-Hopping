@@ -31,18 +31,26 @@ struct BarGroup<Controls: View>: View {
     }
 }
 
-private struct BarSurface: ViewModifier {
+struct BarSurface: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var opaque
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.colorScheme) private var scheme
 
     func body(content: Content) -> some View {
-        let edge = scheme == .dark ? 0.15 : 0.74
-        let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
-        content.background {
-            shape.fill(Color.panel.opacity(opaque || contrast == .increased ? 1 : 0.70))
-                .overlay(shape.strokeBorder(contrast == .increased ? Color.ink : Color.white.opacity(edge)))
-                .shadow(color: .black.opacity(0.055), radius: 5, y: 2)
+        let solid = opaque || contrast == .increased
+        let shape = Capsule(style: .circular)
+        return content.background {
+            shape.fill(Color.panel.opacity(solid ? 1 : scheme == .dark ? 0.54 : 0.60))
+                .background {
+                    #if compiler(>=6.2)
+                    if #available(macOS 26.0, *), !solid {
+                        Color.clear.glassEffect(.regular, in: shape)
+                    }
+                    #endif
+                }
+                .overlay(shape.strokeBorder(contrast == .increased ? Color.ink : Color.white.opacity(scheme == .dark ? 0.19 : 0.72)))
+                .clipShape(shape)
+                .shadow(color: .black.opacity(0.06), radius: 5, y: 2)
         }
     }
 }
@@ -56,15 +64,15 @@ struct BarButton: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var still
 
     func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: grouped ? 11 : 13, style: .continuous)
+        let shape = Capsule(style: .circular)
         let label = Group {
             if iconOnly { configuration.label.labelStyle(.iconOnly) }
             else { configuration.label }
         }
         .font(.system(size: iconOnly ? 15 : 13, weight: iconOnly ? .medium : .semibold))
         .foregroundStyle(selected ? Color.onPine : Color.ink)
-        .padding(.horizontal, iconOnly ? 0 : 13)
-        .frame(minWidth: grouped ? 32 : 36).frame(height: grouped ? 32 : 36).fixedSize()
+        .padding(.horizontal, iconOnly ? 0 : 15)
+        .frame(minWidth: grouped ? 34 : 36).frame(height: grouped ? 32 : 36).fixedSize()
         .background(selected ? Color.pine : Color.ink.opacity(configuration.isPressed ? 0.16 : hovered ? 0.08 : 0), in: shape)
         .contentShape(shape).opacity(enabled ? 1 : 0.42)
         .onHover { hovered = $0 && enabled }

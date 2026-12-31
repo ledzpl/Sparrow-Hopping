@@ -5,6 +5,7 @@ import SwiftUI
 struct Flock: View {
     @ObservedObject var session: Session
     let selected: Int?
+    let pointed: Int?
     let matches: [Int]
     let folded: Bool
     @Binding var hovered: String?
@@ -22,16 +23,17 @@ struct Flock: View {
         let people = meeting.participants
         let heard = session.playingRow.flatMap { meeting.rows.indices.contains($0) ? meeting.rows[$0] : nil }
         let latest = session.phase == .live ? meeting.rows.last.flatMap { session.through - $0.end < 4_000 ? $0.speaker : nil } : heard?.speaker
+        let linked = (pointed ?? selected).flatMap { meeting.rows.indices.contains($0) ? meeting.rows[$0].speaker : nil }
         let size: CGFloat = layout.short ? 52 : 76
         let share = meeting.speakingShare
         VStack(spacing: 4) {
             if !folded && !people.isEmpty {
                 GeometryReader { area in
-                    let minimum: CGFloat = 146
+                    let minimum: CGFloat = 148
                     let crowded = CGFloat(people.count) * minimum > area.size.width
                     let space = max(1, area.size.width - (crowded ? 96 : 0))
                     let count = min(people.count, max(1, Int(space / minimum)))
-                    let width = min(186, space / CGFloat(count))
+                    let width = min(192, space / CGFloat(count))
                     ZStack(alignment: .top) {
                         PenWire().offset(y: size - 2)
                         HStack(spacing: 4) {
@@ -43,7 +45,8 @@ struct Flock: View {
                                               singing: uid == latest, share: share[uid] ?? 0,
                                               beat: cheer + (session.phase == .live ? meeting.lastSpoke(uid) : uid == heard?.speaker ? heard?.start ?? 0 : 0),
                                               delay: waving ? Double(min(i, 7)) * 0.07 : 0,
-                                              facingLeft: i >= (people.count + 1) / 2, size: size, hovered: hovered == uid) { rename(uid) }
+                                              facingLeft: i >= (people.count + 1) / 2, size: size,
+                                              hovered: hovered == uid, linked: uid == linked) { rename(uid) }
                                             .frame(width: width).id(uid)
                                             .onHover { over in
                                                 if over { hovered = uid } else if hovered == uid { hovered = nil }
@@ -56,6 +59,12 @@ struct Flock: View {
                             .scrollPosition(id: $first, anchor: .leading)
                             .scrollTargetBehavior(.viewAligned)
                             .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                            .onChange(of: selected ?? session.playingRow, initial: true) { _, index in
+                                reveal(index, in: people, page: count)
+                            }
+                            .onChange(of: count) { _, page in
+                                reveal(selected ?? session.playingRow, in: people, page: page)
+                            }
                             if crowded { more(people, page: count, back: false) }
                         }
                         .frame(maxWidth: .infinity)
@@ -67,10 +76,11 @@ struct Flock: View {
                     .font(.system(size: 14, weight: .medium)).frame(height: 56)
             }
             Ribbon(meeting: meeting, length: max(1, session.through, meeting.rows.last?.end ?? 0),
-                   player: session.player, cursor: selected, matches: matches, highlighted: hovered, folded: folded, jump: jump)
-                .frame(maxWidth: 852).padding(.horizontal, layout.narrow ? 26 : 46)
+                   player: session.player, cursor: selected, pointed: pointed, matches: matches, highlighted: hovered,
+                   folded: folded, jump: jump)
+                .frame(maxWidth: 856).padding(.horizontal, layout.narrow ? 24 : 46)
         }
-        .padding(.top, folded ? 4 : 0).padding(.bottom, 6)
+        .padding(.top, folded ? 4 : 0).padding(.bottom, 5)
         .frame(maxWidth: .infinity)
         .background(alignment: .top) {
             if folded {
@@ -83,6 +93,19 @@ struct Flock: View {
         }
         .onAppear { if session.phase == .finished { greet() } }
         .onChange(of: session.phase) { _, phase in if phase == .finished { greet() } }
+    }
+
+    /// A search result or a jump through the meeting can select someone
+    /// beyond the visible wire. Simply moving the pointer never turns a page.
+    private func reveal(_ row: Int?, in people: [String], page: Int) {
+        guard people.count > page, let row, session.meeting.rows.indices.contains(row),
+              let index = people.firstIndex(of: session.meeting.rows[row].speaker) else { return }
+        let start = first.flatMap { people.firstIndex(of: $0) } ?? 0
+        guard !(start..<(start + page)).contains(index) else { return }
+        let target = min(people.count - page, max(0, index - page / 2))
+        withAnimation(still || !onScreen ? nil : .easeInOut(duration: 0.22)) {
+            first = people[target]
+        }
     }
 
     /// Everyone hops once along the wire when a meeting is complete, or opened again.
@@ -122,6 +145,7 @@ private struct Perch: View {
     let facingLeft: Bool
     let size: CGFloat
     let hovered: Bool
+    let linked: Bool
     let action: () -> Void
     @ViewState private var hops = 0
     @Environment(\.accessibilityDifferentiateWithoutColor) private var distinguish
@@ -147,19 +171,21 @@ private struct Perch: View {
 
     var body: some View {
         let color = Color.speaker(uid)
+        let accent = singing ? Color.panel : color
+        let selected = linked || hovered
         Button(action: action) {
-            VStack(spacing: 6) {
+            VStack(spacing: 7) {
                 Hop(beat: hops, rise: size * 0.16, delay: delay) {
                     Sparrow(color: .speaker(uid, scarf: true), size: size, singing: singing,
                             happy: hovered, facingLeft: facingLeft, alive: true)
                 }.padding(.top, 4)
                 HStack(spacing: 6) {
                     if distinguish, let number {
-                        Text("\(number)").font(.display(11)).monospacedDigit().foregroundStyle(color)
-                            .frame(width: 18, height: 18).background(color.opacity(0.09), in: Circle())
+                        Text("\(number)").font(.display(11)).monospacedDigit().foregroundStyle(accent)
+                            .frame(width: 18, height: 18).background(accent.opacity(0.12), in: Circle())
                     } else if singing || hovered {
                         Image(systemName: hovered ? "pencil" : "waveform")
-                            .font(.system(size: 13, weight: .semibold)).foregroundStyle(color)
+                            .font(.system(size: 13, weight: .semibold)).foregroundStyle(accent)
                             .symbolEffect(.variableColor.iterative, options: .repeating, isActive: singing && !hovered && !still && watched)
                             .frame(width: 16, height: 16)
                     } else {
@@ -168,28 +194,29 @@ private struct Perch: View {
                                 Circle().trim(from: 0, to: share)
                                     .stroke(color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                                     .rotationEffect(.degrees(-90))
+                                    .animation(still || !onScreen ? nil : .smooth(duration: 0.35), value: share)
                             }
                             .frame(width: 12, height: 12).padding(2)
                     }
                     Text(name).font(.system(size: 14, weight: .semibold)).lineLimit(1)
-                        .foregroundStyle((hovered || singing) ? color : Color.ink)
+                        .foregroundStyle(singing || selected ? accent : Color.ink)
                     if automatic {
-                        Tag(text: L("자동", "Auto"), color: .leaf)
+                        Tag(text: L("자동", "Auto"), color: singing ? accent : .leaf)
                     }
                     Text(percent).font(.display(12, weight: .medium)).monospacedDigit().fixedSize()
-                        .foregroundStyle(Color.secondaryInk)
+                        .foregroundStyle(singing ? accent : Color.secondaryInk)
                         .contentTransition(.numericText(value: share))
                         .animation(still || !onScreen ? nil : .snappy(duration: 0.3), value: percent)
                 }
-                .padding(.horizontal, automatic ? 5 : 10).frame(height: 28)
+                .padding(.horizontal, automatic ? 6 : 12).frame(height: 29)
                 .background {
-                    let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    if singing || hovered {
-                        shape.fill(Color.panel).overlay(shape.fill(color.opacity(0.075)))
-                            .overlay(shape.strokeBorder(color.opacity(contrast == .increased ? 1 : 0.28)))
-                    }
+                    let shape = Capsule(style: .circular)
+                    shape.fill(singing ? color : selected ? Color.panel : Color.clear)
+                        .overlay(shape.fill(color.opacity(!singing && selected ? 0.075 : 0)))
+                        .overlay(shape.strokeBorder(color.opacity(contrast == .increased || selected ? 0.85 : 0)))
                 }
-                .animation(still ? nil : .easeOut(duration: 0.16), value: hovered)
+                .animation(still || !onScreen ? nil : .easeOut(duration: 0.16), value: selected)
+                .animation(still || !onScreen ? nil : .smooth(duration: 0.18), value: singing)
             }.frame(maxWidth: .infinity).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -200,46 +227,59 @@ private struct Perch: View {
         }
         .help(hint)
         .accessibilityLabel(spoken)
+        .accessibilityAddTraits(linked ? .isSelected : [])
         .accessibilityHint(L("이름을 바꿉니다", "Changes the name"))
     }
 }
 
-/// A cheap, noninteractive version of the time map also appears in the library.
+/// Duration is encoded by width. The thin line continues through pauses,
+/// and interruptions have their own lower lane, even on small meeting covers.
 struct SpeechStrip: View {
     let rows: [Speech]
     let length: Int
-    var height: CGFloat = 9
+    var height: CGFloat = 11
     var highlighted: String?
+    var pointed: Int?
     @Environment(\.accessibilityDifferentiateWithoutColor) private var distinguish
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         Canvas { context, size in
             let scale = size.width / CGFloat(max(length, 1))
-            for row in rows {
+            let detailed = height > 6
+            let rail = CGRect(x: 0, y: size.height / 2 - 1, width: size.width, height: 2)
+            context.fill(Path(roundedRect: rail, cornerRadius: 1), with: .color(.ink.opacity(contrast == .increased ? 0.50 : 0.13)))
+            for (index, row) in rows.enumerated() {
                 let x = CGFloat(row.start) * scale
-                let w = max(1, CGFloat(row.end - row.start) * scale - (height > 6 ? 2 : 1))
-                let y = row.overlap ? size.height / 2 : 0
-                let rect = CGRect(x: x, y: y, width: w, height: size.height - y)
-                let area = Path(roundedRect: rect, cornerRadius: min(rect.height / 2, w / 2))
+                let width = max(1, CGFloat(row.end - row.start) * scale - (detailed ? 2 : 1))
+                let emphasized = index == pointed || row.speaker == highlighted
+                let muted = (pointed != nil || highlighted != nil) && !emphasized
+                let inset: CGFloat = detailed && !emphasized ? 1.5 : 0
+                let y = row.overlap ? size.height / 2 : inset
+                let rect = CGRect(x: x, y: y, width: width, height: size.height - y - inset)
+                let area = Path(roundedRect: rect, cornerRadius: min(rect.height / 2, width / 2))
+                let ink = Color.speaker(row.speaker)
                 let accent = Color.speaker(row.speaker, scarf: true)
-                let visible = highlighted == nil || row.speaker == highlighted
-                context.fill(area, with: .color(accent.opacity(visible ? 1 : 0.23)))
-                if row.speaker == highlighted {
-                    context.stroke(area, with: .color(.speaker(row.speaker)), lineWidth: 2)
+                if row.overlap && detailed {
+                    context.stroke(area, with: .color(.canvas), lineWidth: 2)
                 }
-                if distinguish, w >= 10, let id = Int(row.speaker.dropFirst()), id > 0 {
+                let fill = contrast == .increased ? ink : accent
+                context.fill(area, with: .color(fill.opacity(muted ? 0.32 : 1)))
+                if emphasized {
+                    context.stroke(area, with: .color(ink), lineWidth: 1.5)
+                }
+                if distinguish, width >= 10, let id = Int(row.speaker.dropFirst()), id > 0 {
                     var stripes = Path()
                     let slope = CGFloat(((id - 1) / 4) % 4) - 1.5
-                    for i in stride(from: x + 3, to: x + w - 2, by: CGFloat(4 + (id - 1) % 4 * 2)) {
+                    for i in stride(from: x + 3, to: x + width - 2, by: CGFloat(4 + (id - 1) % 4 * 2)) {
                         stripes.move(to: .init(x: i - slope, y: y))
-                        stripes.addLine(to: .init(x: i + slope, y: size.height))
+                        stripes.addLine(to: .init(x: i + slope, y: rect.maxY))
                     }
-                    context.stroke(stripes, with: .color(.ink.opacity(0.62)), lineWidth: 1.5)
+                    context.stroke(stripes, with: .color(.canvas.opacity(0.80)), lineWidth: 1.5)
                 }
             }
         }
-        .frame(height: height).background(Color.ink.opacity(0.065)).clipShape(Capsule())
-        .accessibilityHidden(true)
+        .frame(height: height).clipped().accessibilityHidden(true)
     }
 }
 
@@ -248,6 +288,7 @@ private struct Ribbon: View {
     let length: Int
     let player: Player
     let cursor: Int?
+    let pointed: Int?
     let matches: [Int]
     let highlighted: String?
     let folded: Bool
@@ -263,7 +304,7 @@ private struct Ribbon: View {
             Text(length < 3_600_000 ? "00:00" : "00:00:00")
             GeometryReader { area in
                 let width = max(area.size.width, 1)
-                SpeechStrip(rows: meeting.rows, length: length, highlighted: highlighted)
+                SpeechStrip(rows: meeting.rows, length: length, highlighted: highlighted, pointed: pointed)
                     .frame(maxHeight: .infinity)
                     .overlay { bookmarks }
                     .overlay { Playhead(player: player, duration: Double(length) / 1_000) }
@@ -324,7 +365,7 @@ private struct Ribbon: View {
     /// Echo the selected remark on the timeline. Keep adjacent search marks
     /// apart even if many matches are only a few seconds apart.
     @ViewBuilder private var bookmarks: some View {
-        if cursor != nil || !matches.isEmpty {
+        if cursor != nil || !matches.isEmpty || pointed != nil {
             Canvas { context, size in
                 func center(_ index: Int) -> CGFloat {
                     let row = meeting.rows[index]
@@ -333,6 +374,11 @@ private struct Ribbon: View {
                 }
                 let y = size.height / 2 + 9
                 let selected = cursor.flatMap { meeting.rows.indices.contains($0) ? center($0) : nil }
+                if let pointed, meeting.rows.indices.contains(pointed) {
+                    // Drawn separately so even a subpixel turn in a long meeting is easy to locate.
+                    let mark = CGRect(x: center(pointed) - 3, y: 0, width: 6, height: 6)
+                    context.fill(Path(ellipseIn: mark), with: .color(.speaker(meeting.rows[pointed].speaker)))
+                }
                 var previous: CGFloat = -7
                 for index in matches where meeting.rows.indices.contains(index) {
                     let x = center(index)

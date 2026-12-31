@@ -10,6 +10,11 @@ struct LibraryView: View {
     @Environment(\.onScreen) private var onScreen
     @ViewState private var deleting: Library.Entry?
     @FocusState private var focused: Bool
+    static let listKey = "meetingsAsList"
+    @AppStorage(LibraryView.listKey) private var asList = false
+
+    // A narrow window always uses a row, without losing the user's choice.
+    private var gallery: Bool { !layout.narrow && !asList }
 
     var body: some View {
         let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
@@ -40,29 +45,41 @@ struct LibraryView: View {
                         .animation(settle, value: found.count)
                         .accessibilityLabel(L("회의록 \(found.count)개", "\(found.count) meetings"))
                     Spacer()
+                    if !layout.narrow { viewPicker }
                     FindField(placeholder: L("날짜, 이름, 발언 검색", "Search dates, names and words"),
                               text: $query, focused: $focused, shortcut: true)
                         .frame(maxWidth: layout.narrow ? 305 : 352)
                         .onReceive(NotificationCenter.default.publisher(for: AppMenu.find)) { _ in focused = true }
                 }
-                .frame(maxWidth: 856).padding(.horizontal, layout.narrow ? 26 : 42).padding(.vertical, layout.short ? 13 : 23)
+                .frame(maxWidth: 904).padding(.horizontal, layout.narrow ? 24 : 40)
+                .padding(.top, layout.short ? 10 : 19).padding(.bottom, layout.short ? 8 : 14)
                 if found.isEmpty {
                     noResults
                 } else {
                     ScrollView {
-                        LazyVStack(spacing: 2) {
-                            ForEach(found) { entry in
-                                RecordRow(entry: entry, words: words, last: found.last?.id == entry.id, open: { session.open(entry) },
-                                          delete: { deleting = entry }).id(entry.id)
+                        Group {
+                            if gallery {
+                                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 20), count: 2),
+                                          spacing: layout.short ? 14 : 20) {
+                                    items(found, words: words)
+                                }
+                                .scrollTargetLayout()
+                            } else {
+                                LazyVStack(spacing: 2) { items(found, words: words) }
+                                    .scrollTargetLayout()
+                                    .padding(6).modifier(Surface(radius: 25))
                             }
                         }
-                        .scrollTargetLayout()
-                        .padding(6).modifier(Surface(radius: 25))
                         .animation(settle, value: found.map(\.id))
-                        .frame(maxWidth: 880).padding(.horizontal, layout.narrow ? 14 : 30).padding(.top, 3).padding(.bottom, 32)
+                        .frame(maxWidth: 912).padding(.horizontal, layout.narrow ? 14 : 36)
+                        .padding(.top, 8).padding(.bottom, 28)
                         .frame(maxWidth: .infinity)
                     }
-                    .scrollPosition(id: $position).scrollBounceBehavior(.basedOnSize)
+                    // Re-anchor to the same meeting instead of carrying a pixel
+                    // offset across rows of different heights.
+                    .scrollPosition(id: $position, anchor: .top)
+                    .scrollBounceBehavior(.basedOnSize)
+                    .id(gallery)
                 }
             }
         }
@@ -70,9 +87,8 @@ struct LibraryView: View {
         .foregroundStyle(Color.ink).background(alignment: .top) {
             GeometryReader { area in
                 let empty = session.entries.isEmpty
-                // The sun stays between the buttons and the search field.
-                Sky(style: empty ? .welcome : .ribbon, disc: empty ? nil : UnitPoint(x: 0.72, y: 0.36))
-                    .frame(height: empty ? area.size.height : layout.short ? 176 : 196)
+                Sky(style: empty ? .welcome : .wash)
+                    .frame(height: empty ? area.size.height : area.size.height * 0.62)
             }
         }
         .background(Color.canvas)
@@ -84,6 +100,27 @@ struct LibraryView: View {
             Text((entry.record.map { $0.title + "\n" } ?? "")
                  + (entry.waiting ? L("아직 복구하지 못한 녹음이 있습니다. 전문과 함께 되돌릴 수 없게 삭제합니다.", "This meeting has a recording that isn't recovered yet. It is deleted for good, together with the transcript.")
                     : L("전문과 녹음을 되돌릴 수 없게 삭제합니다.", "The transcript and recording can't be recovered.")))
+        }
+    }
+
+    private var viewPicker: some View {
+        BarGroup {
+            let grid = L("표지 보기", "Gallery view")
+            let list = L("목록 보기", "List view")
+            Button { asList = false } label: { Label(grid, systemImage: "square.grid.2x2") }
+                .buttonStyle(BarButton(selected: !asList, iconOnly: true, grouped: true))
+                .keyboardShortcut("1").help(grid + " ⌘1").accessibilityAddTraits(asList ? [] : .isSelected)
+            Button { asList = true } label: { Label(list, systemImage: "list.bullet") }
+                .buttonStyle(BarButton(selected: asList, iconOnly: true, grouped: true))
+                .keyboardShortcut("2").help(list + " ⌘2").accessibilityAddTraits(asList ? .isSelected : [])
+        }
+    }
+
+    private func items(_ found: [Library.Entry], words: [String]) -> some View {
+        ForEach(found) { entry in
+            RecordItem(entry: entry, words: words, gallery: gallery, last: found.last?.id == entry.id,
+                       open: { session.open(entry) }, delete: { deleting = entry })
+                .id(entry.id)
         }
     }
 
@@ -150,7 +187,12 @@ extension Meeting {
                 guard let match = row.text.localizedStandardRange(of: word) else { continue }
                 guard let start = row.text.index(match.lowerBound, offsetBy: -10, limitedBy: row.text.startIndex),
                       start > row.text.startIndex else { return row.text }
-                return "…" + row.text[start...]
+                // Avoid an orphaned syllable if a word starts only a little earlier.
+                let prefix = row.text[..<start].suffix(5)
+                if let space = prefix.lastIndex(where: \.isWhitespace) {
+                    return "…" + row.text[row.text.index(after: space)...]
+                }
+                return prefix.startIndex == row.text.startIndex ? row.text : "…" + row.text[start...]
             }
             if !times.isEmpty {
                 let stamp = timestamp(row.start)
@@ -161,9 +203,10 @@ extension Meeting {
     }
 }
 
-private struct RecordRow: View {
+private struct RecordItem: View {
     let entry: Library.Entry
     let words: [String]
+    let gallery: Bool
     let last: Bool
     let open: () -> Void
     let delete: () -> Void
@@ -173,78 +216,115 @@ private struct RecordRow: View {
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.colorSchemeContrast) private var contrast
 
+    private var awake: Bool { entry.record != nil && hovered && !overDelete }
+
     var body: some View {
-        HStack(spacing: layout.narrow ? 7 : 12) {
-            if let record = entry.record {
-                let people = record.meeting.participants
-                Button(action: open) {
-                    HStack(spacing: layout.narrow ? 14 : 22) {
-                        MeetingCover(record: record, people: people, hasAudio: entry.hasAudio, awake: hovered && !overDelete)
-                            .scaleEffect(hovered && !overDelete && !still ? 1.035 : 1)
-                        summary(record, people: people.map(record.meeting.name))
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(hovered && !overDelete ? Color.leaf : Color.secondaryInk)
-                            .offset(x: hovered && !overDelete && !still ? 3 : 0)
+        Group {
+            if gallery {
+                let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+                item
+                    .clipShape(shape)
+                    .overlay(alignment: .bottomTrailing) {
+                        deleteButton.padding(.bottom, 10).padding(.trailing, 12)
                     }
-                    .padding(.vertical, layout.short ? 10 : 15).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint(L("회의록 열기", "Open meeting"))
+                    .modifier(Surface(radius: 22))
+                    .overlay(shape.strokeBorder(Color.leaf.opacity(awake ? 0.50 : 0)).allowsHitTesting(false))
+                    .shadow(color: .ink.opacity(awake ? 0.09 : 0), radius: 9, y: 4)
+                    .offset(y: awake && !still ? -2 : 0)
             } else {
-                HStack(spacing: 22) {
-                    Image(systemName: "exclamationmark.lock").font(.system(size: 24)).foregroundStyle(Color.caution)
-                        .frame(width: layout.narrow ? 102 : 144).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(L("열 수 없는 회의록", "Meeting can’t be opened")).font(.system(size: 15, weight: .semibold))
-                        Text(entry.newer ? L("더 새로운 버전의 앱으로 만든 회의록입니다. 앱을 업데이트해 주세요.", "Made with a later version of the app. Update the app to open it.")
-                             : L("파일이 손상되었거나 이 Mac의 암호 키로 만든 것이 아닙니다.", "The file is damaged or was made with a different key."))
-                            .font(.system(size: 13)).foregroundStyle(Color.secondaryInk)
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                }.padding(.vertical, 20)
+                HStack(spacing: layout.narrow ? 7 : 12) {
+                    item
+                    deleteButton
+                }
+                .padding(.leading, layout.narrow ? 8 : 14).padding(.trailing, layout.narrow ? 5 : 11)
+                .background(awake ? Color.leaf.opacity(0.06) : .clear,
+                            in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(alignment: .bottom) {
+                    if !last { Rule().padding(.leading, layout.narrow ? 124 : 180).padding(.trailing, 16) }
+                }
             }
-            Button(action: delete) {
-                Image(systemName: "trash").foregroundStyle(overDelete ? Color.stopRed : Color.secondaryInk)
-                    .frame(width: 30, height: 30).contentShape(Rectangle())
-                    .background(overDelete ? Color.stopRed.opacity(0.09) : .clear, in: Circle())
-            }
-            .buttonStyle(.plain).onHover { overDelete = $0 }
-            // A little quieter until the pointer is on its row, as the pencil beside a remark is.
-            .opacity(hovered || contrast == .increased ? 1 : 0.75)
-            .help(L("회의록 삭제", "Delete meeting"))
-            .accessibilityLabel(L("삭제", "Delete") + (entry.record.map { " " + $0.title } ?? ""))
-        }
-        .padding(.leading, layout.narrow ? 8 : 14).padding(.trailing, layout.narrow ? 5 : 11)
-        .background(hovered && !overDelete ? Color.leaf.opacity(0.06) : .clear,
-                    in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(alignment: .bottom) {
-            if !last { Rule().padding(.leading, layout.narrow ? 124 : 180).padding(.trailing, 16) }
         }
         .onHover { hovered = $0 }
-        .animation(still ? nil : .spring(duration: 0.28, bounce: 0.24), value: hovered)
+        .animation(still ? nil : .spring(duration: 0.24, bounce: 0.15), value: awake)
         .contextMenu {
             if entry.record != nil { Button(L("열기", "Open"), action: open) }
             Button(L("삭제…", "Delete…"), role: .destructive, action: delete)
         }
     }
 
+    @ViewBuilder private var item: some View {
+        if let record = entry.record {
+            let people = record.meeting.participants
+            let arrangement = gallery ? AnyLayout(VStackLayout(spacing: 0))
+                                      : AnyLayout(HStackLayout(spacing: layout.narrow ? 14 : 22))
+            Button(action: open) {
+                arrangement {
+                    MeetingCover(record: record, people: people, hasAudio: entry.hasAudio, awake: awake, gallery: gallery)
+                    summary(record, people: people.map(record.meeting.name))
+                        .padding(.horizontal, gallery ? 18 : 0).padding(.vertical, gallery ? 16 : 0)
+                    if !gallery {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(awake ? Color.leaf : Color.secondaryInk)
+                            .offset(x: awake && !still ? 3 : 0)
+                    }
+                }
+                .padding(.vertical, gallery ? 0 : layout.short ? 10 : 15).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(L("회의록 열기", "Open meeting"))
+        } else {
+            let arrangement = gallery ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(spacing: 22))
+            arrangement {
+                Image(systemName: "exclamationmark.lock").font(.system(size: 28)).foregroundStyle(Color.caution)
+                    .frame(width: layout.narrow ? 102 : 144).accessibilityHidden(true)
+                VStack(alignment: gallery ? .center : .leading, spacing: 5) {
+                    Text(L("열 수 없는 회의록", "Meeting can’t be opened")).font(.system(size: 15, weight: .semibold))
+                    Text(entry.newer ? L("더 새로운 버전의 앱으로 만든 회의록입니다. 앱을 업데이트해 주세요.", "Made with a later version of the app. Update the app to open it.")
+                         : L("파일이 손상되었거나 이 Mac의 암호 키로 만든 것이 아닙니다.", "The file is damaged or was made with a different key."))
+                        .font(.system(size: 13)).foregroundStyle(Color.secondaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .multilineTextAlignment(gallery ? .center : .leading)
+                .frame(maxWidth: .infinity, alignment: gallery ? .center : .leading)
+            }
+            .padding(.horizontal, gallery ? 34 : 0).padding(.vertical, gallery ? 42 : 20)
+            .frame(minHeight: gallery ? (layout.short ? 204 : 248) : nil)
+        }
+    }
+
+    private var deleteButton: some View {
+        Button(action: delete) {
+            Image(systemName: "trash").foregroundStyle(overDelete ? Color.stopRed : Color.secondaryInk)
+                .frame(width: 30, height: 30).contentShape(Rectangle())
+                .background(overDelete ? Color.stopRed.opacity(0.09) : .clear, in: Circle())
+        }
+        .buttonStyle(.plain).onHover { overDelete = $0 }
+        .opacity(hovered || contrast == .increased ? 1 : 0.75)
+        .help(L("회의록 삭제", "Delete meeting"))
+        .accessibilityLabel(L("삭제", "Delete") + (entry.record.map { " " + $0.title } ?? ""))
+    }
+
     private func summary(_ record: Record, people: [String]) -> some View {
         let preview = record.meeting.excerpt(for: words)
         return VStack(alignment: .leading, spacing: layout.short ? 6 : 8) {
-            HStack(spacing: 10) {
+            HStack(spacing: 0) {
                 Text(highlighted(record.title, matchingAny: words))
                     .font(.display(layout.narrow ? 16 : 18, weight: .semibold)).monospacedDigit()
-                    .lineLimit(1).minimumScaleFactor(0.86)
-                Spacer(minLength: 0)
+                    .lineLimit(1).allowsTightening(true).minimumScaleFactor(0.80)
+                    .help(record.title)
+                Spacer(minLength: 8)
                 Label(timestamp(record.length), systemImage: entry.hasAudio ? "waveform" : entry.waiting ? "waveform.badge.exclamationmark" : "clock")
                     .font(.display(12, weight: .semibold)).monospacedDigit()
                     .foregroundStyle(entry.hasAudio ? Color.leaf : entry.waiting ? Color.caution : Color.secondaryInk).fixedSize()
                     .help(entry.hasAudio ? L("녹음 있음", "Has a recording") : withoutSound)
                     .accessibilityLabel((entry.hasAudio ? L("녹음 있음", "Recording available") : withoutSound) + " " + timestamp(record.length))
             }
-            if !preview.isEmpty {
+            if gallery || !preview.isEmpty {
                 Text(highlighted(preview, matchingAny: words))
-                    .font(.system(size: layout.narrow ? 14 : 15)).lineLimit(1)
+                    .font(.system(size: layout.narrow ? 14 : 15))
+                    .lineLimit(gallery && !layout.short ? 2 : 1).lineSpacing(3)
+                    .frame(height: gallery ? (layout.short ? 19 : 40) : nil, alignment: .top)
             }
             HStack(spacing: 8) {
                 Image(systemName: "person.2").font(.system(size: 12, weight: .medium)).accessibilityHidden(true)
@@ -253,9 +333,9 @@ private struct RecordRow: View {
                 Spacer(minLength: 0)
                 if !record.meeting.rows.isEmpty {
                     SpeechStrip(rows: record.meeting.rows, length: record.length, height: 5)
-                        .frame(width: layout.narrow ? 75 : 112)
+                        .frame(width: gallery ? 68 : layout.narrow ? 75 : 112)
                 }
-            }.foregroundStyle(Color.secondaryInk)
+            }.foregroundStyle(Color.secondaryInk).padding(.trailing, gallery ? 32 : 0)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -271,15 +351,16 @@ private struct MeetingCover: View {
     let people: [String]
     let hasAudio: Bool
     let awake: Bool
+    let gallery: Bool
     @Environment(\.windowLayout) private var layout
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let night = Sky.night(record.started)
         let width: CGFloat = layout.narrow ? 102 : 144
-        let height: CGFloat = layout.narrow ? 65 : layout.short ? 72 : 83
-        let size = min(width / CGFloat(max(2, min(people.count, 3))) * 0.9, height * 0.65)
-        let shape = RoundedRectangle(cornerRadius: layout.narrow ? 12 : 16, style: .continuous)
+        let height: CGFloat = gallery ? (layout.short ? 102 : 124) : layout.narrow ? 65 : layout.short ? 72 : 83
+        let size = gallery ? height * 0.63 : min(width / CGFloat(max(2, min(people.count, 3))) * 0.9, height * 0.65)
+        let shape = RoundedRectangle(cornerRadius: gallery ? 0 : layout.narrow ? 12 : 16, style: .continuous)
         ZStack {
             Sky(style: .miniature, date: record.started)
                 .overlay(Color.black.opacity(scheme == .dark && !night ? 0.23 : 0))
@@ -287,9 +368,9 @@ private struct MeetingCover: View {
                 Image(systemName: hasAudio ? "waveform" : "text.alignleft")
                     .font(.system(size: 20, weight: .medium)).foregroundStyle(Color.ink)
             } else {
-                Rectangle().fill(Color.wire.opacity(0.78)).frame(height: 1)
+                Rectangle().fill(Color.wire.opacity(0.78)).frame(height: gallery ? 1.6 : 1)
                     .offset(y: height * 0.21)
-                HStack(spacing: -size * 0.07) {
+                HStack(spacing: gallery ? size * 0.13 : -size * 0.07) {
                     ForEach(people.prefix(3), id: \.self) { uid in
                         Sparrow(color: .speaker(uid, scarf: true), size: size, happy: awake,
                                 facingLeft: uid == people.prefix(3).last && people.count > 1)
@@ -298,11 +379,11 @@ private struct MeetingCover: View {
             }
         }
         .environment(\.colorScheme, night ? .dark : .light)
-        .frame(width: width, height: height)
+        .frame(width: gallery ? nil : width, height: height)
         .clipShape(shape)
         .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.42), .white.opacity(0.04), .black.opacity(0.12)],
-                                                   startPoint: .top, endPoint: .bottom), lineWidth: 1))
-        .shadow(color: .black.opacity(scheme == .dark ? 0.3 : 0.11), radius: 4, y: 2)
+                                                   startPoint: .top, endPoint: .bottom), lineWidth: gallery ? 0 : 1))
+        .shadow(color: .black.opacity(gallery ? 0 : scheme == .dark ? 0.3 : 0.11), radius: 4, y: 2)
         .accessibilityHidden(true)
     }
 }

@@ -17,19 +17,19 @@ extension Color {
         })
     }
 
-    static let canvas = Color(light: 0xF9FAF8, dark: 0x111C24)
-    static let panel = Color(light: 0xFFFFFF, dark: 0x1C2A34)
+    static let canvas = Color(light: 0xF6F9F9, dark: 0x101B29)
+    static let panel = Color(light: 0xFFFFFF, dark: 0x1D2C3D)
     static let raised = Color(light: 0xEEF2F1, dark: 0x263945)
     static let subtle = Color(light: 0xDCE4E2, dark: 0x384A55, highLight: 0x738581, highDark: 0xA1B9BC)
     static let wire = Color(light: 0x29363C, dark: 0x9CB7C6)
     static let ink = Color(light: 0x112F38, dark: 0xF3F8FC, highLight: 0x051A20, highDark: 0xFFFFFF)
-    static let secondaryInk = Color(light: 0x53666C, dark: 0xBBCCD4, highLight: 0x20383F, highDark: 0xE3EDEB)
+    static let secondaryInk = Color(light: 0x49606B, dark: 0xC0CFDF, highLight: 0x20383F, highDark: 0xE3EDEB)
     static let resting = Color(light: 0x6F8389, dark: 0xABBDC6)
-    static let stopRed = Color(light: 0xB52539, dark: 0xFF9C96)
-    static let recordRed = Color(light: 0xC33143, dark: 0xCA3441)
-    static let leaf = Color(light: 0x006C62, dark: 0x87E3CB, highLight: 0x004139, highDark: 0xBCFFEE)
-    static let pine = Color(light: 0x006D64, dark: 0x91E5D1, highLight: 0x00483D, highDark: 0xBCFFEE)
-    static let onPine = Color(light: 0xFFFFFF, dark: 0x05302B)
+    static let stopRed = Color(light: 0xB3263A, dark: 0xFFA79D)
+    static let recordRed = Color(light: 0xBE273F, dark: 0xBF2A40)
+    static let leaf = Color(light: 0x006B65, dark: 0x7CE5D4, highLight: 0x004139, highDark: 0xBCFFEE)
+    static let pine = Color(light: 0x006861, dark: 0x86E9D6, highLight: 0x00483D, highDark: 0xBCFFEE)
+    static let onPine = Color(light: 0xFFFFFF, dark: 0x072D35)
     static let caution = Color(light: 0x884B0F, dark: 0xFFCA81)
     static let searchMark = Color(light: 0xFFDF88, dark: 0x725326, highLight: 0xFFD457, highDark: 0x694710)
 
@@ -85,12 +85,12 @@ struct Lit<Outline: InsettableShape>: View {
 
     var body: some View {
         shape.fill(fill)
-            .overlay(shape.fill(LinearGradient(colors: [.white.opacity(hovered ? 0.14 : 0.055), .clear, .black.opacity(0.045)],
+            .overlay(shape.fill(LinearGradient(colors: [.white.opacity(hovered ? 0.15 : 0.085), .clear, .black.opacity(0.085)],
                                               startPoint: .top, endPoint: .bottom)))
             .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.45), .white.opacity(0.05)],
                                                       startPoint: .top, endPoint: .bottom), lineWidth: 1))
             .shadow(color: .black.opacity(pressed ? 0 : 0.10), radius: 1, y: 1)
-            .shadow(color: fill.opacity(pressed ? 0 : 0.06 + 0.06 * lift), radius: 2 + 3 * lift, y: 2 * lift)
+            .shadow(color: fill.opacity(pressed ? 0 : 0.055 + 0.045 * lift), radius: 2 + 3 * lift, y: 2.5 * lift)
     }
 }
 
@@ -104,13 +104,13 @@ struct Action: ButtonStyle {
     @ViewState private var hovered = false
 
     func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: compact ? 12 : large ? 17 : 14, style: .continuous)
+        let shape = Capsule(style: .circular)
         let pressed = configuration.isPressed
         configuration.label
-            .font(.display(compact ? 13 : large ? 16 : 14, weight: .semibold))
-            .padding(.horizontal, compact ? 17 : large ? 21 : 18).frame(height: compact ? 35 : large ? 54 : 43)
+            .font(.display(compact ? 13 : large ? 18 : 14, weight: .semibold))
+            .padding(.horizontal, compact ? 18 : large ? 30 : 20).frame(height: compact ? 36 : large ? 56 : 44)
             .foregroundStyle(recording ? Color.white : Color.onPine)
-            .background(Lit(shape: shape, fill: recording ? .recordRed : .pine, hovered: hovered, pressed: pressed, lift: large ? 2 : 1))
+            .background(Lit(shape: shape, fill: recording ? .recordRed : .pine, hovered: hovered, pressed: pressed, lift: large ? 2.8 : 1))
             .contentShape(shape).opacity(!enabled ? 0.42 : pressed ? 0.82 : 1)
             .scaleEffect(still ? 1 : pressed ? 0.97 : hovered && large ? 1.012 : 1)
             .onHover { hovered = $0 && enabled }
@@ -143,7 +143,7 @@ struct Outline: ButtonStyle {
     @Environment(\.accessibilityReduceTransparency) private var opaque
     @ViewState private var hovered = false
     func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+        let shape = Capsule(style: .circular)
         configuration.label.font(.system(size: 13, weight: .medium))
             .padding(.horizontal, 14).frame(height: 34).foregroundStyle(configuration.role == .destructive ? Color.stopRed : Color.ink)
             .background(configuration.isPressed ? Color.subtle : Color.panel.opacity(opaque || hovered ? 1 : 0.76), in: shape)
@@ -176,25 +176,30 @@ struct Quiet: ButtonStyle {
     }
 }
 
-/// Gently lit surfaces with a solid alternative for Reduce Transparency.
+/// Translucent controls above the landscape and paper for reading. Opaque
+/// outlines make the same boundaries clear with Increase Contrast enabled.
 struct Surface: ViewModifier {
     var radius: CGFloat = 20
     var floating = false
     @Environment(\.accessibilityReduceTransparency) private var opaque
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.colorScheme) private var scheme
+
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        let shadow = scheme == .dark ? Color.black : Color(hex: 0x163F49)
+        let dark = scheme == .dark
+        let shadow = dark ? Color.black : Color(hex: 0x113B48)
         let plain = contrast == .increased
-        // The upper edge catches the light, and the lower one starts the shadow.
-        let rim = scheme == .dark ? [Color.white.opacity(0.19), .white.opacity(0.08)] : [Color.ink.opacity(0.075), .ink.opacity(0.145)]
+        let transparent = floating && !opaque && !plain
+        let rim: [Color] = dark ? [.white.opacity(0.22), .white.opacity(0.075)] :
+            [floating ? .white : .ink.opacity(0.045), .ink.opacity(0.13)]
         content.background {
-            shape.fill(Color.panel.opacity(opaque || plain || !floating ? 1 : 0.91))
-                .overlay(shape.strokeBorder(LinearGradient(colors: plain ? [.secondaryInk] : rim, startPoint: .top, endPoint: .bottom),
-                                            lineWidth: plain ? 1 : 0.8))
-                .shadow(color: shadow.opacity(floating ? 0.105 : 0.03), radius: floating ? 22 : 8, y: floating ? 11 : 3)
-                .shadow(color: shadow.opacity(floating ? 0.05 : 0.025), radius: floating ? 2.5 : 1.5, y: 1)
+            shape.fill(Color.panel.opacity(transparent ? (dark ? 0.62 : 0.68) : 1))
+                .background { if transparent { shape.fill(.thinMaterial) } }
+                .overlay(shape.strokeBorder(LinearGradient(colors: plain ? [.secondaryInk] : rim,
+                                                            startPoint: .top, endPoint: .bottom), lineWidth: 1))
+                .shadow(color: shadow.opacity(floating ? 0.10 : 0.04), radius: floating ? 17 : 9, y: floating ? 8 : 4)
+                .shadow(color: shadow.opacity(floating ? 0.07 : 0.025), radius: 2, y: 1)
         }
     }
 }
@@ -263,7 +268,7 @@ struct Tag: View {
     var body: some View {
         Text(text).font(.system(size: 11, weight: .medium)).fixedSize().foregroundStyle(color)
             .padding(.horizontal, 6).padding(.vertical, 2)
-            .background(color.opacity(0.10), in: Capsule())
+            .background(color.opacity(0.10), in: Capsule(style: .circular))
     }
 }
 

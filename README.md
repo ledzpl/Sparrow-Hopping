@@ -1,133 +1,170 @@
-# Sparrow Hopping 0.13.0
+# Sparrow Hopping 0.14.0
 
-[English](#english) · [한국어](#한국어)
+[**Download for Mac · Mac용 다운로드**](https://github.com/ledzpl/Sparrow-Hopping/releases/latest/download/Sparrow-Hopping-macOS.zip) · [SHA-256](https://github.com/ledzpl/Sparrow-Hopping/releases/latest/download/Sparrow-Hopping-macOS.zip.sha256) · [Release notes · 변경 내역](https://github.com/ledzpl/Sparrow-Hopping/releases/latest)
+
+Apple silicon · macOS 14+ · 1.9 GB · [English](#english) · [한국어](#한국어)
 
 ## English
 
-An app for Apple silicon Macs that records a meeting with one microphone and writes down who said what, in 14 languages. The transcript shows the time since the meeting started, the speaker's name and their words, and you can save it as a text file.
+Record a meeting with one microphone and see who said what, with a timestamp for each remark. Sparrow Hopping transcribes speech in 14 languages. Each speaker has a sparrow on the wire. Its scarf color follows that speaker through the transcript and timeline.
 
-- **No network needed.** Recording, speech recognition, speaker separation and voice memory all work with the internet off.
-- **Never leaves this Mac.** The app runs in the macOS sandbox without permission to use the network, so macOS itself blocks every connection.
-- **Encrypted when saved.** Transcripts, recordings and remembered voices are saved with AES-256. Files you export are not encrypted.
+The speech and speaker models run on your Mac, even offline. The app and its bundled engine run in the macOS sandbox without network access. Saved transcripts, recordings and voice profiles are encrypted with AES-256. **Exported TXT and M4A files are unencrypted.**
 
-![Sparrow Hopping start screen](docs/idle-en.png)
+![Meeting setup with microphone, language, participant limit and Start Meeting](docs/idle-en.png)
 
-[Dark mode](docs/idle-dark-en.png) · [Live transcript](docs/live-en.png) · [Saved meetings](docs/library-en.png)
+[Dark mode](docs/idle-dark-en.png) · [Listening](docs/listening-en.png) · [Search](docs/search-en.png) · [Playback](docs/transcript-en.png) · [List view](docs/library-list-en.png) · [Settings](docs/setup-en.png)
 
 ### Get started
 
-1. Download [**Sparrow-Hopping-macOS.zip**](https://github.com/ledzpl/Sparrow-Hopping/releases/latest/download/Sparrow-Hopping-macOS.zip) (1.9 GB) and unzip it. Quit any earlier version with **⌘Q**, move **Sparrow Hopping.app** to Applications and open it. If macOS blocks it, see [Opening it on another Mac](#opening-it-on-another-mac).
-2. Choose the meeting room microphone under **Microphone** on the start screen and place it in the middle of the table. Let everyone know you are recording.
-3. Under **Language**, choose the language used most in the meeting. Click **Start Meeting** and allow microphone access the first time. Recording starts right away, and once the speech engine has loaded, text appears from the first words. Leave **Max people** on **Auto** unless you know the most people who will attend.
-4. Each sparrow on the wire is a participant. Click one, such as **Speaker 1**, to enter a name. It applies to everything that speaker said in this meeting. Hover over a sparrow to highlight that person’s remarks in the transcript and on the timeline.
-5. Click **End Meeting** to turn off the mic and start the final analysis. If you cannot wait, **Finish with Live Text** keeps the text shown so far. Use the pencil beside a remark to fix its text or speaker.
-6. The transcript and recording are encrypted and kept automatically, titled with the time the meeting started. Click **Meetings** on the start screen to open, play or delete them. Search by date, name or words. Click a timestamp to listen from there. Drag the slider or use the 10-second buttons to choose a position, even before you press Play.
-7. To use a file elsewhere, choose **Export**. Exported TXT and M4A files are **not encrypted**.
-
-Requires **macOS 14 or later on Apple silicon**. The models are included, so there is nothing else to install. This build is signed locally and is not notarized by Apple.
+1. [Download the Mac ZIP](https://github.com/ledzpl/Sparrow-Hopping/releases/latest/download/Sparrow-Hopping-macOS.zip) and unzip it. If you’re updating, finish your meeting and quit the old app with **⌘Q**. Move **Sparrow Hopping.app** to Applications and open it. The ZIP includes both models and the runtime. You don’t need an account, a token or a separate Python installation. If macOS blocks the app, see [Opening it on another Mac](#opening-it-on-another-mac).
+2. Get everyone’s consent before recording. Put the microphone near the center of the table. Choose **Microphone** and the main spoken **Language**. Leave **Max people** on **Auto** unless you know the upper limit.
+3. Click **Start Meeting** or press **⌘R**. Allow microphone access the first time. Recording starts while the speech engine loads. You’ll see the first words once it’s ready.
+4. Click a sparrow to name a speaker. The name applies to all their remarks in this meeting. To recognize them in later meetings, turn on **Voice Memory** in Settings with their consent.
+5. Click **End Meeting** or press **⌘.** to stop recording and start the final analysis. **Finish with Live Text** keeps the current, potentially less accurate transcript. Use the pencil beside a remark to correct its text or speaker.
+6. **Meetings** saves each transcript and recording under the meeting’s start date and time. Open a meeting and click a timestamp to listen from there. The slider and 10-second buttons work before you press Play. Use **Export** for one meeting or **Export All** in Meetings for the whole collection.
 
 ### Opening it on another Mac
 
-Because the app is not notarized, macOS may block it the first time. Do this only if you got the ZIP from someone you trust.
+This build is signed locally and hasn’t been notarized by Apple. If macOS blocks the first launch, only proceed if you trust the source of the ZIP.
 
 1. Open the app once and close the warning.
 2. Open **System Settings → Privacy & Security** and scroll down to **Security**.
-3. Click **Open Anyway** next to the message about Sparrow Hopping, then confirm with your password or Touch ID. You only need to do this once.
+3. Click **Open Anyway** next to Sparrow Hopping and confirm with your password or Touch ID. A managed Mac may require help from your IT team.
 
-If there is no **Open Anyway** button on a work Mac, your organization may not allow it. Ask your IT team.
+To check the download, put the ZIP and its [checksum file](https://github.com/ledzpl/Sparrow-Hopping/releases/latest/download/Sparrow-Hopping-macOS.zip.sha256) in the same folder. Run this command there and look for `Sparrow-Hopping-macOS.zip: OK`.
 
-### Good to know
+~~~sh
+shasum -a 256 -c Sparrow-Hopping-macOS.zip.sha256
+~~~
 
-- **Language:** the app appears in Korean if Korean is above English in **System Settings → General → Language & Region**, and in English otherwise. You can set the language for this app alone under **Applications** on the same screen.
-- **Spoken languages:** Korean, English, Japanese, Chinese, French, German, Italian, Spanish, Portuguese, Greek, Dutch, Polish, Vietnamese and Arabic. The first choice is the language of your Mac, whatever language the app appears in. Choose it yourself when you know it, because **Detect** can misread short remarks.
-- **Meetings in two languages:** choose the language used most. Sentences in another supported language are written in that language, and parts the model leaves out are analyzed once more. Foreign words inside a sentence, short remarks and quick changes of language are more likely to be wrong. Nothing is translated.
-- **Accuracy:** names, technical terms, distant voices and people talking over each other may be transcribed incorrectly. Words appear a few seconds late and may change until the final analysis is done, so check the final transcript. There, people without a name are numbered again from 1 in the order they first spoke, so a number can differ from the one shown during the meeting. Colors stay the same. A bubble with three dots marks text still being analyzed, and two overlapping bubbles mark people talking at once.
-- **Hover over the timeline** to preview the speaker, timestamp and first line of a remark. Click to jump to it, or hold the button down and drag to move through the meeting. The buttons at the top right let you search the transcript, change the text size and hide the sparrows. The timeline stays visible when you hide them. You can preview all four text sizes in **Settings**.
-- **Better sound:** distance matters most, so keep the microphone close to the people speaking. Prefer a built-in or USB microphone, because Bluetooth ones have lower quality and favor one person. The app warns you when the input volume is 0, the sound distorts, no sound comes in, or speech hardly rises above the background noise. On a device with several inputs, those that carry only noise are left out. Saved and exported recordings of quiet meetings are made louder for listening; recognition uses the original sound. macOS noise removal such as Voice Isolation is not used, because it is made for calls with one speaker and can remove distant voices.
-- **Voice memory:** off until you turn it on in **Settings**, the gear at the top right of the start screen, with the participants' consent. Then, when you name someone who has spoken for about 3 seconds or more, the app saves their name and voice traits (256 numbers) so it can name them in later meetings. The bar at the bottom tells you whether the voice was saved. If a match is not certain, click the sparrow to see a suggested name. Automatic names can be wrong. If you already used it in version 0.9, your choice is kept.
-- **What is kept:** every meeting. Files are in `~/Library/Containers/watson.sparrow.hopping/Data/Library/Application Support/Sparrow Hopping/Meetings`, encrypted with AES-256. The key is in your login keychain. **Without the key nothing can be opened**, so make a password-protected copy with **Settings → Key Backup** and keep it somewhere else. If the key is lost and there is no copy, delete the meetings that can't be opened and all saved voices. The app then makes a new key and can save again. **Export All** under **Meetings** saves everything as readable files. The file count, sizes and dates stay visible.
-- **Coming from 0.9:** the first start copies your meetings and voices to the new place. The originals in `~/Library/Application Support/Sparrow Hopping` stay unchanged, so 0.9 still works, but new meetings do not appear there. Delete that folder yourself once everything is in place.
-- **Prompts after an update:** the app has no Apple certificate, so macOS may ask again about the microphone, the keychain key, or opening a changed app. For the key, enter your Mac password and choose **Always Allow**.
-- **If something fails:** text and sound are encrypted and saved about every 30 seconds. After a crash or power cut, the next start recovers the recording. If that fails, for example because you declined the keychain question, the app says so and tries again when you open **Meetings**. If you quit the app during a meeting, everything up to that moment is saved. If the speech engine stops, recording continues while it restarts. If the microphone is disconnected, recording goes on with the system microphone, and the gap is filled with silence. The app keeps showing which microphone is recording, and switches back when the first one is connected again. The app makes a sound if recording has to stop. Recording needs at least 1 GB of free space.
-- **Saved voices:** names and voice traits are encrypted with the same key in `~/Library/Containers/watson.sparrow.hopping/Data/Library/Application Support/Sparrow Hopping/voices.json` until you delete them. Voice traits can be sensitive personal data, so get participants' consent first.
-- **The sky follows the time of day and the season.** The sun rises, climbs and sets behind the hills at roughly the time it does outside. The app estimates this from the date and your time zone, and never reads your location. A crescent moon replaces the sun at night and in Dark Mode. Clouds drift and the water glitters while the window is in front. They stay still behind other windows, in Low Power Mode and with Reduce Motion. In **Meetings**, each thumbnail shows the sky at the time that meeting started. The app follows the Mac’s appearance and accessibility settings. Differentiate Without Color adds speaker numbers and patterns to the timeline.
-- **If the models do not run:** open **Settings** and click **Check** under **Built-in Models**. If files are missing, unzip the original ZIP into a new folder. **Troubleshooting → Save Log** saves error codes for whoever supports you, without names, words or sound.
+### Reading a meeting
+
+| [Live transcript](docs/live-en.png) | [Meeting gallery](docs/library-en.png) |
+| --- | --- |
+| ![A speaker on the wire, their remarks and the live audio meter](docs/live-en.png) | ![Four saved meetings with the sky at the time each began](docs/library-en.png) |
+
+- **Watch the input.** Until the first remark appears, ripples on the lake respond to microphone input. The meter in the bottom bar stays visible during recording, including in Low Power Mode and with Reduce Motion.
+- **Follow a speaker.** The percentage beside each name shows their share of speaking time. Hover over a sparrow to highlight their remarks on the page and timeline. Hover over a remark to locate its speaker and time. If you scroll back, use **Follow latest** to return to the conversation.
+- **Jump to a remark.** Hover over the timeline to preview the speaker, time and first line. Click or drag to navigate. Overlapping speech appears in the lower lane. In the transcript, overlapping bubbles mark simultaneous speech and a bubble with three dots marks text still being analyzed.
+- **Search the transcript.** Use **⌘F** to find a name, phrase or timestamp. Dots on the timeline mark other matches. When a result’s speaker is offscreen, the wire scrolls to show them. Hide the sparrows with **⇧⌘F** to give the [transcript more room](docs/folded-en.png) while keeping the timeline and your search position.
+- **Find a saved meeting.** Press **⌘L** on the start screen. Each cover shows the sky when the meeting began, a transcript excerpt and the speakers. Search by date, name, words or timestamp. Choose **Gallery view** or **List view** beside the search field. Narrow windows show a list and restore your choice when widened. **All Meetings** takes you back to your search and position.
 
 ### Keyboard shortcuts
 
 | Task | Keys |
 | --- | --- |
-| Start or end a meeting | **⌘R** or **⌘.** |
-| New meeting or saved meetings | **⌘N** or **⌘L** |
-| Find names, words or timestamps | **⌘F** |
-| Next or previous match | **⌘G** or **⇧⌘G** |
-| Hide or show speakers while keeping your place in search | **⇧⌘F** |
-| Larger, smaller or default transcript text | **⌘+**, **⌘−** or **⌘0** |
+| Start meeting / stop recording | **⌘R** / **⌘.** |
+| New meeting / open or return to Meetings | **⌘N** / **⌘L** |
+| Gallery / list in Meetings (wide windows) | **⌘1** / **⌘2** |
+| Search the transcript or saved meetings | **⌘F** |
+| Next / previous transcript match | **⌘G** / **⇧⌘G** |
+| Hide or show speakers | **⇧⌘F** |
+| Previous / next remark with the timeline focused | **←** / **→** |
+| Larger / smaller / default transcript text | **⌘+** / **⌘−** / **⌘0** |
 | Play or pause | **⌘P** |
 | Copy the transcript | **⇧⌘C** |
-| Export the transcript or recording | **⌘S** or **⇧⌘S** |
-| Settings | **⌘,** |
+| Export the transcript / recording | **⌘S** / **⇧⌘S** |
+| Settings from the start screen | **⌘,** |
 
-[Model and library sources and licenses](licenses/THIRD_PARTY.md). The Korean section below has more detail, including how to build and test the app.
+### Good to know
+
+**Languages and accuracy**
+
+- The interface follows whichever of Korean or English comes first in your Mac’s preferred languages. You can also set a language just for this app in **System Settings → General → Language & Region**.
+- Spoken languages are Korean, English, Japanese, Chinese, French, German, Italian, Spanish, Portuguese, Greek, Dutch, Polish, Vietnamese and Arabic. The first choice follows the Mac’s primary language when supported. Importing meetings from 0.9 defaults to Korean if no language was saved. Select the main language if you know it. **Detect** can misread short remarks. The app transcribes other supported languages as spoken and retries missed stretches of speech. It doesn’t translate.
+- Live text can lag by several seconds. Names, technical terms, short phrases, language switches and overlapping speech can be inaccurate. The final analysis revisits the whole recording. Unnamed speakers are renumbered by first appearance, keeping their colors. Review the result before sharing.
+- Keep the microphone close to the speakers. A built-in or USB mic often works better for groups. The app warns about zero input volume, distortion, silence or background noise. It weights channels by speech level and leaves out noise-only inputs. Quiet recordings are amplified for listening and export. Recognition uses the original levels.
+
+**Appearance and accessibility**
+
+The sky follows the time of day and season using the date and time zone. No location access is needed. A crescent moon appears at night and in Dark Mode. Clouds and reflections pause when the window is in the background, in Low Power Mode or with Reduce Motion. The app follows Increase Contrast and Reduce Transparency. Differentiate Without Color adds speaker numbers and timeline patterns. Preview all four transcript text sizes in **Settings**.
+
+**Saved meetings and voice memory**
+
+- **Voice Memory** starts off unless you enabled it in 0.9. Get participants’ consent before turning it on. After about three seconds of speech from someone you name, the app can save a voice profile of 256 numbers. The bottom bar reports whether it was saved. Check automatic names and click a sparrow to see suggestions. Turning Voice Memory off keeps saved profiles until you delete them in Settings.
+- The app stores meetings in `Meetings` and profiles in `voices.json` under `~/Library/Containers/watson.sparrow.hopping/Data/Library/Application Support/Sparrow Hopping/`. File counts, sizes and dates remain visible. When upgrading from 0.9, the first launch copies your earlier data from `~/Library/Application Support/Sparrow Hopping` and leaves the originals in place.
+- **Back up your key.** The encryption key lives in your login keychain. Choose **Settings → Key Backup → Back Up** and keep the password-protected copy somewhere safe. This backs up the key only. To recover it, choose **Restore**. Without the key or a backup, existing encrypted meetings and profiles cannot be opened. Deleting all inaccessible meetings and saved profiles lets the app create a new key, but permanently discards that data.
+- After an update, macOS may ask again for permission to open the app, use the microphone or access the keychain. Confirm that the prompt is for Sparrow Hopping before granting access.
+
+**Troubleshooting**
+
+- If a microphone disconnects, the app tries the system microphone, indicates which input it’s using and switches back when the original returns. It fills the gap with silence. If no microphone is available after about 20 seconds, the app sounds an alert and stops recording.
+- Keep at least 1 GB free to start recording. During a meeting the app uses temporary, unencrypted audio files whose directory entries are removed on creation. It saves encrypted checkpoints about every 30 seconds. After a crash, recovery runs at launch and retries when you open **Meetings**. The last interval may be lost. Quitting normally during a meeting saves the recording and text up to that point.
+- If the speech engine stops, recording continues while it restarts. To check the bundled models without opening the microphone, choose **Settings → Built-in Models → Check**. [See a successful check](docs/checked-en.png). If files are missing, unzip the original ZIP into a new folder. **Troubleshooting → Save Log** exports diagnostic information without names, remarks or audio.
+
+[Model and library sources and licenses](licenses/THIRD_PARTY.md) · [Build and test instructions in Korean](#개발-및-검사)
 
 ## 한국어
 
-회의실에서 마이크 하나로 여러 사람의 발언을 14개 언어로 기록하는 Apple Silicon Mac용 앱입니다. 회의가 시작된 뒤 흐른 시간, 화자 이름, 발언 순서로 전문을 표시하고 저장합니다.
+마이크 하나로 회의를 녹음하면 누가 언제 어떤 말을 했는지 발언별로 기록합니다. 한국어를 포함한 14개 언어를 지원합니다. 전깃줄 위 참새 한 마리가 한 사람을 나타내고, 목도리 색이 전문과 발언 시간대에 이어집니다.
 
-- **네트워크가 필요 없습니다.** 녹음, 음성 인식, 화자 구분, 목소리 기억이 모두 인터넷을 꺼도 작동합니다.
-- **이 Mac을 벗어나지 않습니다.** 앱은 네트워크 권한 없이 macOS 샌드박스에서 실행되므로, 모든 연결을 macOS가 차단합니다.
-- **암호화해 저장합니다.** 전문, 녹음, 기억한 목소리를 AES-256으로 암호화해 저장합니다. 내보낸 파일은 암호화되지 않습니다.
+음성 인식과 화자 구분은 인터넷 연결 없이 이 Mac에서 처리합니다. 앱과 내장 엔진은 네트워크 권한이 없는 macOS 샌드박스에서 실행됩니다. 보관하는 전문, 녹음, 목소리 특징은 AES-256으로 암호화합니다. **외부로 내보낸 TXT와 M4A 파일은 암호화되지 않습니다.**
 
-![Sparrow Hopping의 회의 준비 화면](docs/idle.png)
+![마이크와 회의 언어, 최대 인원을 선택하고 회의를 시작하는 화면](docs/idle.png)
+
+[다크 모드](docs/idle-dark.png) · [녹음 시작](docs/listening.png) · [전문 검색](docs/search.png) · [다시 듣기](docs/transcript.png) · [회의록 목록](docs/library-list.png) · [설정](docs/setup.png)
 
 ### 바로 실행하기
 
-1. [**Sparrow-Hopping-macOS.zip**](https://github.com/ledzpl/Sparrow-Hopping/releases/latest/download/Sparrow-Hopping-macOS.zip) (1.9 GB)을 내려받아 압축을 풉니다. 이전 버전이 실행 중이면 **⌘Q**로 종료하고, **Sparrow Hopping.app**을 응용 프로그램 폴더로 옮겨 엽니다. macOS가 실행을 막으면 [다른 Mac에서 처음 열기](#다른-mac에서-처음-열기)를 따르세요.
-2. 시작 화면의 **마이크**에서 회의실 마이크를 선택하고 테이블 중앙에 놓습니다. 참석자에게 녹음 사실을 알립니다.
-3. **회의 언어**에서 회의에 가장 많이 쓰는 언어를 고릅니다. **회의 시작**을 누르고, 처음이면 마이크 접근을 허용합니다. 녹음은 바로 시작되고, 음성 엔진이 준비되면 첫 발언부터 표시됩니다. **최대 인원**의 기본값은 **자동**입니다. 인원수 상한을 아는 경우에만 바꿉니다.
-4. 전깃줄에 앉은 참새가 참여자입니다. **화자 1** 같은 참새를 눌러 이름을 입력합니다. 이 회의에서 같은 화자로 분류된 앞뒤 발언에 모두 적용됩니다. 설정에서 **목소리 기억**을 켜면 다음 회의부터 이름을 자동으로 표시합니다.
-5. **회의 종료**를 누르면 마이크가 꺼지고 최종 분석이 시작됩니다. 기다리기 어려우면 **실시간 기록으로 마치기**를 눌러 지금까지 표시된 전문을 쓸 수 있습니다. 발언 오른쪽 연필을 누르면 한 줄의 화자나 문장을 고칠 수 있습니다.
-6. 전문과 녹음은 자동으로 암호화해 보관하며, 제목은 **2026년 12월 30일 14시 12분**처럼 회의 시작 시각입니다. 시작 화면의 **회의록**에서 날짜, 이름, 발언으로 찾아 다시 열고, 듣고, 삭제할 수 있습니다. 발언의 시각을 누르면 그 부분부터 재생합니다. 재생 전에도 슬라이더를 끌거나 10초 이동 버튼으로 시작 위치를 고를 수 있습니다.
-7. 다른 곳에서 쓸 파일이 필요하면 **내보내기**를 누릅니다. 내보낸 TXT와 M4A는 **암호화되지 않습니다**.
+**Apple Silicon Mac과 macOS 14 이상**이 필요합니다. ZIP에 두 모델과 실행 환경이 들어 있어 처음부터 오프라인으로 쓸 수 있습니다. 별도 계정, Hugging Face 토큰, Python 설치는 필요 없습니다.
 
-앱에 두 모델과 실행 환경이 들어 있습니다. 첫 실행부터 인터넷, Hugging Face 토큰, Homebrew, uv 또는 별도 Python 설치가 필요 없습니다. **Apple Silicon 칩이 탑재된 macOS 14 이상**에서 사용합니다. 이 빌드는 로컬 임시 서명으로 만들었으며 Apple 공증을 받지 않았습니다.
+1. [**Sparrow-Hopping-macOS.zip**](https://github.com/ledzpl/Sparrow-Hopping/releases/latest/download/Sparrow-Hopping-macOS.zip) (1.9 GB)을 받아 압축을 풉니다. 업데이트할 때는 진행 중인 회의를 마치고 이전 앱을 **⌘Q**로 종료하세요. **Sparrow Hopping.app**을 응용 프로그램 폴더로 옮겨 엽니다. macOS가 실행을 막으면 [다른 Mac에서 처음 열기](#다른-mac에서-처음-열기)를 확인하세요.
+2. 참석자에게 녹음 동의를 받고 마이크를 테이블 중앙에 놓습니다. 시작 화면에서 **마이크**와 가장 많이 쓸 **회의 언어**를 고릅니다. 참석 인원의 상한을 모르면 **최대 인원**을 **자동**으로 둡니다.
+3. **회의 시작**을 누르거나 **⌘R**을 누릅니다. 처음에는 마이크 접근을 허용하세요. 음성 엔진이 준비되는 동안에도 녹음되며, 준비가 끝나면 첫 발언부터 표시됩니다.
+4. **화자 1**처럼 표시된 참새를 눌러 이름을 입력합니다. 같은 화자로 분류된 모든 발언에 이름이 적용됩니다. 다음 회의에서도 목소리로 이름을 알아보려면 참여자의 동의를 받고 [목소리 기억](#목소리-기억)을 켭니다.
+5. **회의 종료** 또는 **⌘.**으로 녹음을 멈추면 전체 녹음을 다시 분석합니다. **실시간 기록으로 마치기**를 누르면 지금 보이는 전문을 사용하므로 화자나 문장이 덜 정확할 수 있습니다. 발언 옆 연필로 한 줄의 화자와 내용을 고칠 수 있습니다.
+6. 전문과 녹음은 회의를 시작한 날짜와 시각으로 자동 보관됩니다. **회의록**에서 회의를 열고 발언 시각을 누르면 그 부분부터 들을 수 있습니다. 재생 전에도 슬라이더와 10초 이동 버튼으로 시작 위치를 정할 수 있습니다. 한 회의는 **내보내기**, 전체는 **회의록 → 모두 내보내기**로 저장합니다.
 
 ### 다른 Mac에서 처음 열기
 
-Apple 공증을 받지 않은 앱이라 처음 열 때 macOS가 막을 수 있습니다. 믿을 수 있는 사람에게 받은 ZIP일 때만 진행하세요.
+로컬 서명 빌드로, Apple 공증을 받지 않았습니다. macOS가 처음 실행할 때 차단하면 ZIP의 출처를 신뢰할 수 있는 경우에만 아래 순서로 진행하세요.
 
 1. 앱을 한 번 열고 경고 창을 닫습니다.
-2. **시스템 설정 → 개인정보 보호 및 보안**을 열고 아래쪽 **보안**으로 이동합니다.
-3. Sparrow Hopping 안내 옆의 **그래도 열기**를 누르고 암호나 Touch ID로 확인합니다. 한 번만 하면 됩니다.
+2. **시스템 설정 → 개인정보 보호 및 보안**에서 아래쪽 **보안**으로 이동합니다.
+3. Sparrow Hopping 안내 옆의 **그래도 열기**를 누르고 암호나 Touch ID로 확인합니다. 회사에서 관리하는 Mac에서는 IT 담당자의 도움이 필요할 수 있습니다.
 
-회사에서 관리하는 Mac에 **그래도 열기**가 보이지 않으면 조직에서 막았을 수 있으니 IT 담당자에게 문의하세요.
+파일이 제대로 내려왔는지 확인하려면 ZIP과 [체크섬 파일](https://github.com/ledzpl/Sparrow-Hopping/releases/latest/download/Sparrow-Hopping-macOS.zip.sha256)을 같은 폴더에 넣고 그 폴더에서 다음 명령을 실행합니다. 파일이 일치하면 `Sparrow-Hopping-macOS.zip: OK`가 표시됩니다.
 
-[다크 모드](docs/idle-dark.png) · [실시간 기록](docs/live.png) · [회의록 목록](docs/library.png) · [다시 듣기](docs/transcript.png) · [전문 검색](docs/search.png) · [설정](docs/setup.png)
+~~~sh
+shasum -a 256 -c Sparrow-Hopping-macOS.zip.sha256
+~~~
 
 ### 화면 읽는 법
 
-- 방금 말한 사람의 참새가 날개를 퍼덕이며 깡충 뜁니다. 사람은 목도리 색으로 구분합니다. 분석을 거친 뒤 움직이므로 실제 말보다 몇 초 늦습니다. 이름 옆 숫자는 전체 발언 시간 중 그 사람의 비율입니다. 참새 위에 포인터를 올리면 해당 화자의 발언과 시간대가 함께 강조됩니다.
-- 참새 아래 색 띠에 포인터를 올리면 화자와 시각, 발언의 첫 줄을 미리 볼 수 있습니다. 누르면 해당 발언으로 이동하고, 누른 채 끌면 회의를 따라 훑어볼 수 있습니다. 다른 사람과 겹친 발언은 아래쪽 절반에 표시합니다.
-- 회의 화면 오른쪽 위 버튼으로 전문을 검색하고, 글자 크기를 네 단계 중에서 고르고, 참새를 접습니다. 참새를 접어도 [시간대와 전문](docs/folded.png)이 남고 검색 위치가 유지됩니다. **설정**에서는 예문을 보면서 글자 크기를 고를 수 있습니다.
-- 시작 화면 아래쪽이나 회의 화면과 회의록 목록 위쪽의 자물쇠를 누르면 오프라인 처리와 암호화에 대한 안내가 열립니다. 좁은 창에서는 위쪽의 **오프라인 · 암호화** 문구 대신 자물쇠만 표시됩니다.
-- 화면 언어는 macOS를 따릅니다. **시스템 설정 → 일반 → 언어 및 지역**에서 한국어가 영어보다 위에 있으면 한국어로, 그 외에는 영어로 표시합니다. 같은 화면의 **응용 프로그램**에서 이 앱의 언어만 따로 고를 수 있습니다. [영어 화면](docs/idle-en.png).
-- 받아쓰는 언어는 화면 언어와 별개이며 시작 화면의 **회의 언어**에서 고릅니다. 한국어, 영어, 일본어, 중국어, 프랑스어, 독일어, 이탈리아어, 스페인어, 포르투갈어, 그리스어, 네덜란드어, 폴란드어, 베트남어, 아랍어를 지원합니다. 처음에는 Mac의 언어로 정해지고, 0.9의 회의록을 가져왔다면 한국어로 정해집니다. **자동 감지**는 짧은 말을 다른 언어로 적을 수 있으니, 언어를 알면 직접 고르세요.
-- 배경의 하늘은 시각과 계절을 따라갑니다. 해가 뜨고 높아졌다가 산 뒤로 지는 때를 날짜와 시간대로 어림하며, 위치 정보는 읽지 않습니다. 밤이나 다크 모드에서는 해 대신 초승달이 뜹니다. 창이 앞에 보이는 동안에는 구름이 천천히 흐르고 물결이 반짝입니다. 다른 창 뒤에 있거나 **저전력 모드** 또는 **동작 줄이기**가 켜져 있으면 멈춥니다. **회의록** 목록의 작은 그림은 각 회의를 시작한 때의 하늘을 보여 줍니다. 라이트 모드와 다크 모드, **동작 줄이기**, **대비 증가**, **투명도 감소**는 macOS 설정을 따릅니다. **색상 없이 구별**을 켜면 화자 번호와 시간대 무늬가 함께 표시됩니다.
+| [실시간 기록](docs/live.png) | [회의록 표지 보기](docs/library.png) |
+| --- | --- |
+| ![화자별 발언과 발언 시간대, 마이크 입력 막대가 보이는 회의 화면](docs/live.png) | ![회의 시작 시각에 맞춰 하늘이 달라지는 회의록 표지 네 개](docs/library.png) |
+
+- **소리가 들어오는지 확인하기** — 첫 발언이 나타날 때까지 마이크에 들어오는 소리에 맞춰 호수에 잔물결이 퍼집니다. **동작 줄이기**나 **저전력 모드**에서도 하단 막대로 입력 세기를 확인할 수 있습니다.
+- **한 사람의 발언 따라가기** — 방금 말한 사람의 참새가 분석이 끝난 뒤 깡충 뜁니다. 이름 옆 백분율은 전체 발언 시간 중 그 사람이 말한 비율입니다. 참새에 포인터를 올리면 그 사람의 발언이, 발언에 올리면 해당 화자와 시간대가 강조됩니다. 지난 발언을 읽다가 **최신 발언으로**를 누르면 다시 실시간 기록을 따라갑니다.
+- **원하는 시점으로 이동하기** — 참새 아래 색 띠에 포인터를 올리면 화자와 시각, 발언 첫 줄을 볼 수 있습니다. 클릭하면 그 발언으로 이동하고, 누른 채 끌면 회의를 훑어볼 수 있습니다. 여러 사람이 동시에 말한 구간은 띠 아래쪽에 표시됩니다.
+- **전문 검색하기** — **⌘F**로 이름, 발언, 시각을 찾습니다. 시간대 위의 표식으로 검색 결과의 위치를 확인할 수 있습니다. 화면 밖 화자의 발언을 선택하면 참새 줄이 이동해 그 화자를 보여 줍니다. **⇧⌘F**로 참새를 접으면 검색 위치를 유지한 채 [전문을 더 넓게](docs/folded.png) 볼 수 있습니다.
+- **회의록 다시 찾기** — 시작 화면에서 **⌘L**을 누르세요. 표지에 회의가 시작된 때의 하늘, 발언 일부, 화자 이름이 표시됩니다. 날짜, 이름, 발언, 시각으로 검색할 수 있습니다. **목록으로**를 누르면 열어 보기 전의 검색어와 위치로 돌아옵니다.
+- **표지와 목록 전환하기** — 넓은 창에서는 검색창 옆 버튼이나 **⌘1**과 **⌘2**로 보기를 바꿉니다. 창을 좁히면 목록으로 바뀌고, 다시 넓히면 선택한 보기로 돌아옵니다.
+
+### 화면과 언어 설정
+
+- **설정**에서 예문을 보며 전문 글자 크기를 네 단계로 바꿀 수 있습니다. 시작 화면 하단이나 회의 화면과 회의록 상단의 자물쇠를 누르면 오프라인 처리와 암호화 안내가 열립니다.
+- 하늘은 날짜와 시간대로 해 뜨고 지는 때를 어림해 시각과 계절을 반영합니다. 위치 정보는 읽지 않습니다. 밤이나 다크 모드에서는 초승달이 뜹니다. 창이 뒤로 가거나 **저전력 모드** 또는 **동작 줄이기**가 켜지면 구름과 물결의 움직임이 멈춥니다. macOS의 **대비 증가**, **투명도 감소**를 따르며, **색상 없이 구별**을 켜면 화자 번호와 시간대 무늬를 함께 표시합니다.
+- 화면 언어는 **시스템 설정 → 일반 → 언어 및 지역**에서 한국어와 영어 중 앞에 있는 언어를 따릅니다. 같은 화면의 **응용 프로그램**에서 이 앱의 언어만 따로 정할 수 있습니다.
+- **회의 언어**는 화면 언어와 별개입니다. 한국어, 영어, 일본어, 중국어, 프랑스어, 독일어, 이탈리아어, 스페인어, 포르투갈어, 그리스어, 네덜란드어, 폴란드어, 베트남어, 아랍어를 지원합니다. Mac의 기본 언어가 지원 목록에 없으면 **자동 감지**로 시작합니다. 0.9에서 회의록을 가져오고 이전에 언어를 설정한 적이 없다면 한국어로 시작합니다. 짧은 발언은 언어를 직접 고르면 더 정확합니다.
 
 ### 단축키
 
 | 작업 | 키 |
 | --- | --- |
-| 회의 시작과 종료 | **⌘R**, **⌘.** |
-| 새 회의와 회의록 목록 | **⌘N**, **⌘L** |
-| 이름, 발언, 시각 찾기 | **⌘F** |
-| 다음 결과와 이전 결과 | **⌘G**, **⇧⌘G** |
+| 회의 시작 / 녹음 종료 | **⌘R** / **⌘.** |
+| 새 회의 / 회의록 열기 또는 돌아가기 | **⌘N** / **⌘L** |
+| 넓은 창에서 회의록 표지 보기 / 목록 보기 | **⌘1** / **⌘2** |
+| 전문 또는 회의록 검색 | **⌘F** |
+| 전문에서 다음 결과 / 이전 결과 | **⌘G** / **⇧⌘G** |
 | 화자 접기와 펼치기 | **⇧⌘F** |
-| 전문 글자 크게, 작게, 기본 크기로 | **⌘+**, **⌘−**, **⌘0** |
+| 발언 시간대에 포커스가 있을 때 이전 발언 / 다음 발언 | **←** / **→** |
+| 전문 글자 크게 / 작게 / 기본 크기로 | **⌘+** / **⌘−** / **⌘0** |
 | 재생과 일시 정지 | **⌘P** |
 | 전문 복사 | **⇧⌘C** |
-| 전문과 녹음 내보내기 | **⌘S**, **⇧⌘S** |
-| 설정 | **⌘,** |
+| 전문 내보내기 / 녹음 내보내기 | **⌘S** / **⇧⌘S** |
+| 시작 화면에서 설정 열기 | **⌘,** |
 
 ### 전문 형식
 
@@ -151,7 +188,7 @@ UTF-8 텍스트에 시간, 화자 이름과 발언만 들어갑니다. 화면에
 ### 마이크 음질
 
 - 가장 큰 차이는 거리에서 납니다. 말하는 사람들과 가깝게 놓으세요.
-- 내장 또는 USB 마이크를 권합니다. 블루투스 마이크는 음질이 낮고 한 사람의 목소리에 맞춰져 있어, 선택하면 안내를 표시합니다.
+- 여러 사람의 목소리를 고르게 담으려면 내장 또는 USB 마이크를 권합니다. 블루투스 마이크를 선택하면 시작 화면에 안내가 표시됩니다.
 - 입력 음량이 0이거나, 소리가 찢어지거나, 들어오지 않거나, 말소리가 주변 소음에 묻히면 알려 줍니다.
 - 입력이 여러 개인 오디오 장치에서는 말소리가 크게 들리는 입력을 더 많이 반영합니다. 잡음만 들어오는 입력은 빠지고, 서로 다른 마이크 앞에 앉은 사람은 모두 녹음됩니다.
 - 작게 녹음된 회의는 듣기 좋도록 보관본과 내보낸 M4A의 음량을 높입니다. 회의 전체에 같은 배율을 쓰며, 음성 인식에는 원래 소리를 씁니다.
@@ -160,7 +197,7 @@ UTF-8 텍스트에 시간, 화자 이름과 발언만 들어갑니다. 화면에
 
 ### 목소리 기억
 
-- 기본으로 꺼져 있습니다. 참여자의 동의를 받은 뒤 **설정**에서 켭니다. 0.9에서 이미 쓰고 있었다면 그 설정을 유지합니다. 켜면 이름을 입력한 화자가 약 3초 이상 말하면 이름과 목소리 특징(숫자 256개)을 저장합니다. 목소리와 함께 녹음이나 발언 내용을 저장하지는 않습니다. 저장했는지는 화면 아래 막대에 표시됩니다.
+- 기본으로 꺼져 있습니다. 참여자의 동의를 받은 뒤 **설정**에서 켭니다. 0.9에서 이미 쓰고 있었다면 그 설정을 유지합니다. 이름을 입력한 화자의 발언이 약 3초 이상 쌓이면 이름과 목소리 특징(숫자 256개)을 저장합니다. 목소리 표본에는 녹음이나 발언 내용이 들어가지 않습니다. 저장 여부는 화면 아래 막대에 표시됩니다.
 - 다음 회의에서 비슷한 목소리가 약 3초 이상 들리면 이름과 **자동** 표시가 나타납니다. 그 전에는 **화자 1**처럼 보입니다. 비슷한 정도가 낮거나 두 사람과 비슷하면 이름을 붙이지 않습니다. 확실하지 않을 때 참새를 누르면 비슷한 목소리의 이름을 제안합니다. 같은 사람을 두 이름으로 저장했다면 하나를 삭제하세요.
 - 자동으로 붙은 이름은 틀릴 수 있습니다. 참새를 눌러 고치거나, 맞으면 그대로 **적용**을 누르세요. 확인한 목소리만 표본으로 추가되며 한 사람당 최근 8개를 보관합니다. TXT에는 자동 표시 없이 이름만 들어갑니다.
 - 시작 화면 오른쪽 위의 톱니바퀴를 눌러 **설정**을 열고, **목소리 기억**에서 기능을 켜고 끄거나 저장된 목소리를 삭제합니다. 기능을 꺼도 저장된 목소리는 삭제할 때까지 남습니다.
@@ -169,13 +206,22 @@ UTF-8 텍스트에 시간, 화자 이름과 발언만 들어갑니다. 화면에
 
 ### 보관과 문제 해결
 
+**저장 위치와 암호 키**
+
 - 녹음과 전사는 이 Mac에서 처리합니다. 모든 회의를 `~/Library/Containers/watson.sparrow.hopping/Data/Library/Application Support/Sparrow Hopping/Meetings`에 AES-256으로 암호화해 보관합니다. 파일 개수, 크기, 날짜는 암호화와 관계없이 보입니다.
-- **0.9에서 넘어올 때:** 처음 열면 기존 회의록과 목소리를 새 위치로 복사합니다. 원본은 `~/Library/Application Support/Sparrow Hopping`에 그대로 두므로 0.9도 계속 열 수 있지만, 새 회의는 0.9에 보이지 않습니다. 모두 옮겨진 것을 확인한 뒤 필요 없으면 원본 폴더를 직접 지우세요.
-- 암호 키는 로그인 키체인에 있습니다. **키가 지워지면 회의록을 열 수 없으니** **설정 → 암호 키 백업**에서 암호로 보호한 백업을 만들어 다른 곳에 보관하세요. 키도 백업도 없다면 열 수 없는 회의록과 저장된 목소리를 모두 삭제하세요. 그러면 새 키를 만들어 다시 저장할 수 있습니다. 회의록의 **모두 내보내기**는 전체를 일반 파일로 저장합니다.
-- Apple 인증서 없이 만든 앱이라 업데이트한 뒤 macOS가 마이크, 키체인, 바뀐 앱 실행을 다시 물을 수 있습니다. 키체인은 Mac 암호를 입력하고 **항상 허용**을 누르세요.
+- 0.9에서 업데이트하면 처음 열 때 기존 회의록과 목소리를 새 위치로 복사합니다. 원본은 `~/Library/Application Support/Sparrow Hopping`에 그대로 남습니다. 새 회의는 0.9에 보이지 않습니다.
+- **설정 → 암호 키 백업 → 백업**에서 로그인 키체인의 암호 키를 암호로 보호해 다른 곳에 보관하세요. 이 파일에는 키만 들어 있습니다. 필요할 때 같은 화면의 **복원**으로 키를 되찾을 수 있습니다.
+- **키와 백업을 모두 잃으면 기존 회의록과 목소리를 열 수 없습니다.** 열 수 없는 회의록과 저장된 목소리를 모두 삭제하면 새 키로 저장을 시작할 수 있지만, 삭제한 데이터는 복구할 수 없습니다.
+- 업데이트 뒤 macOS가 앱 실행, 마이크, 키체인 접근을 다시 물을 수 있습니다. 권한을 요청한 앱이 Sparrow Hopping인지 확인하고 허용하세요.
+
+**녹음 중 저장 공간과 복구**
+
 - 녹음 중 임시 파일은 암호화하지 않지만, 만든 직후 이름이 제거되어 앱이 비정상 종료되어도 남지 않습니다. 임시 공간은 1시간당 약 350 MB가 필요합니다.
 - 회의 중에 전문과 소리를 약 30초마다 암호화해 저장합니다. 앱이나 Mac이 갑자기 꺼지면 다음에 열 때 녹음을 복구합니다. 마지막 30초가량은 남지 않을 수 있습니다. 키체인 접근을 거부하는 등으로 복구하지 못하면 화면에 알리고, **회의록**을 열 때 다시 시도합니다. 회의 중에 앱을 직접 종료하면 그때까지의 소리와 전문을 모두 저장합니다. 회의 중 추가 공간은 1시간당 약 115 MB이고, 회의가 끝나면 압축본으로 바꿉니다. 여유 공간이 1 GB보다 적으면 녹음을 시작하지 않습니다.
 - 음성 엔진이 멈추면 녹음을 계속하면서 엔진을 다시 시작합니다. 세 번 넘게 실패하면 실시간 표시만 멈추고, 회의가 끝난 뒤 전체 녹음을 분석합니다.
+
+**마이크와 내장 모델 점검**
+
 - **설정 → 문제 해결 → 기록 저장**으로 오류 기록을 파일로 만들 수 있습니다. 이름, 발언, 소리는 들어 있지 않습니다.
 - 모델이 실행되지 않으면 시작 화면 오른쪽 위의 톱니바퀴를 눌러 **설정**을 열고, **내장 모델**의 **점검**을 누릅니다. 파일 무결성과 두 모델의 실행을 마이크 없이 확인합니다. [점검 완료 화면](docs/checked.png). 파일이 불완전하면 원래 ZIP을 새 폴더에 다시 풀어 주세요.
 - 이전 버전의 설치 화면이나 읽기 토큰 입력란이 보인다면 이전 앱을 **⌘Q**로 종료하고 이 폴더의 **Sparrow Hopping.app**을 엽니다.
@@ -196,7 +242,7 @@ pyannote 모델을 새로 내려받을 때는 [모델 페이지](https://hugging
 ./scripts/package.sh
 ~~~
 
-[화면 이미지 갱신 스크립트](scripts/previews.sh)를 실행하면 예제 회의로 이 설명서의 화면 이미지를 다시 만듭니다.
+`./scripts/render.sh`는 두 언어와 다양한 창 크기, 다크 모드와 고대비 설정을 조합한 화면을 `.build/`에 만듭니다. [`./scripts/previews.sh`](scripts/previews.sh)를 실행하면 예제 회의로 이 문서에서 사용하는 한국어와 영어 화면을 다시 렌더링해 `docs/`에 저장합니다.
 
 검사는 실제 마이크를 열지 않습니다. 실제 모델로 전사하는 검사는 macOS가 네트워크 접근을 모두 차단한 상태에서 실행합니다([offline.sh](scripts/offline.sh)). 이 Mac에 있는 경우 pyannote 예제 녹음과 한국어 시스템 음성 미리듣기, macOS의 여러 언어 음성을 사용합니다. 시험 파일은 앱과 ZIP에 포함하지 않습니다. 패키징 단계에서 새 경로에 ZIP을 풀고 서명과 모델, Swift와 Python 통신, 실시간 결과와 UTF-8 출력을 검사합니다.
 

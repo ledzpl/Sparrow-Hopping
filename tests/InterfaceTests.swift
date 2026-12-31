@@ -13,7 +13,7 @@ import SwiftUI
         navigation()
         contrast()
         try window(app)
-        print("Passed contrast, transcript navigation, library search, window layout and menu shortcuts")
+        print("Passed contrast, transcript navigation, library views, search, window layout and keyboard shortcuts")
     }
 
     static func contrast() {
@@ -78,6 +78,8 @@ import SwiftUI
         precondition(String(result.characters) == text)
         precondition(result.runs.filter { $0.backgroundColor != nil }.count == 2)
 
+        let trail = Meeting(rows: [Speech(start: 0, end: 2_000, speaker: "s1", text: "토요일 아침에 숲길 입구에서 만나요.")])
+        precondition(trail.excerpt(for: ["입구"]).hasPrefix("토요일"))
         let snippet = meeting.excerpt(for: ["붙여"])
         precondition(snippet.hasPrefix("…") && snippet.contains("붙여"))
         precondition(meeting.excerpt(for: ["00:00:16"]).hasPrefix("00:00:16"))
@@ -90,10 +92,10 @@ import SwiftUI
         precondition(damaged.contains([]) && !damaged.contains(["입구"]))
     }
 
-    static func settle(until ready: () -> Bool = { true }) {
+    static func settle(line: UInt = #line, until ready: () -> Bool = { true }) {
         let limit = Date(timeIntervalSinceNow: 4)
         repeat { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.08)) } while !ready() && Date() < limit
-        precondition(ready(), "Window or search did not finish updating")
+        precondition(ready(), "Window or search did not finish updating at line \(line)")
     }
 
     static func window(_ app: NSApplication) throws {
@@ -101,7 +103,14 @@ import SwiftUI
         defer { try? FileManager.default.removeItem(at: root) }
         let key = SymmetricKey(size: .bits256)
         let library = Library(folder: root) { _ in key }
-        try library.save(Record(id: UUID(), started: Date(), length: 33200, meeting: .sample))
+        let now = Date()
+        for day in 0..<16 {
+            try library.save(Record(id: UUID(), started: now.addingTimeInterval(-86400 * Double(day)),
+                                    length: 33200, meeting: .sample))
+        }
+        let listPreference = UserDefaults.standard.object(forKey: LibraryView.listKey)
+        defer { UserDefaults.standard.set(listPreference, forKey: LibraryView.listKey) }
+        UserDefaults.standard.set(false, forKey: LibraryView.listKey)
         let home = ProcessInfo.processInfo.environment["HANJARI_RESOURCES"] ?? "Sparrow Hopping.app/Contents/Resources"
         let session = Session(Runtime(home: URL(fileURLWithPath: home)), library: library, readInputs: { (nil, []) })
         session.phase = .idle
@@ -115,6 +124,13 @@ import SwiftUI
         window.setFrame(NSRect(origin: .zero, size: WindowLayout.minimum), display: true)
         settle()
         precondition(window.contentView?.frame.size == WindowLayout.minimum)
+        func scrollView(in view: NSView) -> NSScrollView? {
+            if let scroll = view as? NSScrollView { return scroll }
+            return view.subviews.compactMap(scrollView).max { $0.contentSize.height < $1.contentSize.height }
+        }
+        let welcome = scrollView(in: window.contentView!)!
+        precondition(welcome.documentView!.frame.height <= welcome.contentSize.height + 1,
+                     "The microphone warning and controls must fit in Split View")
 
         func press(_ key: String, _ code: UInt16, shift: Bool = false) {
             let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: shift ? [.shift, .command] : .command,
@@ -160,16 +176,14 @@ import SwiftUI
         precondition(requests == [.show, .next, .previous])
         precondition(editor.string == "입구")
         // Measure the visible transcript itself, not just delivery of the menu action.
-        func transcriptHeight(_ view: NSView) -> CGFloat {
-            if let scroll = view as? NSScrollView { return scroll.contentSize.height }
-            return view.subviews.map(transcriptHeight).max() ?? 0
-        }
-        let expanded = transcriptHeight(window.contentView!)
+        func mainScroll() -> NSScrollView? { scrollView(in: window.contentView!) }
+        func transcriptHeight() -> CGFloat { mainScroll()?.contentSize.height ?? 0 }
+        let expanded = transcriptHeight()
         precondition(expanded > 0)
         press("F", 3, shift: true)
-        settle { transcriptHeight(window.contentView!) >= expanded + 76 }
+        settle { transcriptHeight() >= expanded + 76 }
         press("F", 3, shift: true)
-        settle { abs(transcriptHeight(window.contentView!) - expanded) < 1 }
+        settle { abs(transcriptHeight() - expanded) < 1 }
         precondition(toggles == 2 && editor.string == "입구" && window.firstResponder === editor)
         press("-", 27)
         precondition(UserDefaults.standard.integer(forKey: ReadingSize.key) == ReadingSize.small.rawValue)
@@ -183,18 +197,56 @@ import SwiftUI
         settle()
         press("l", 37)
         settle { !session.listing }
-        precondition(session.phase == .library && session.entries.count == 1)
+        precondition(session.phase == .library && session.entries.count == 16)
         press("f", 3)
         settle { window.firstResponder is NSTextView }
         let filter = window.firstResponder as! NSTextView
         filter.insertText("입구", replacementRange: NSRange(location: NSNotFound, length: 0))
         settle()
-        session.open(session.entries[0])
+        // Switching layouts must preserve both keyboard focus and the active filter.
+        window.setFrame(NSRect(origin: .zero, size: WindowLayout.initial), display: true)
+        settle()
+        press("2", 19)
+        precondition(UserDefaults.standard.bool(forKey: LibraryView.listKey))
+        press("1", 18)
+        precondition(!UserDefaults.standard.bool(forKey: LibraryView.listKey))
+        precondition(filter.string == "입구" && window.firstResponder === filter)
+        // Open a meeting in the last row. The library should keep that row in view.
+        let gallery = mainScroll()!
+        let document = gallery.documentView!
+        let bottom = document.frame.height - gallery.contentSize.height
+        precondition(bottom > gallery.contentSize.height)
+        // AppKit sends these notifications for user scrolls. A bare programmatic
+        // change to the clip view doesn't update SwiftUI's scroll position.
+        NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: gallery)
+        document.scroll(NSPoint(x: 0, y: document.isFlipped ? bottom : 0))
+        NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: gallery)
+        settle()
+        NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: gallery)
+        settle()
+        let offset = gallery.documentVisibleRect.minY
+        precondition(abs(offset - (document.isFlipped ? bottom : 0)) < 5)
+        session.open(session.entries.last!)
         settle()
         precondition(session.phase == .finished && session.opened)
         press("l", 37)
         settle { !session.listing }
         precondition(session.phase == .library && !session.opened)
+        func nearEnd() -> Bool {
+            guard let scroll = mainScroll(), let page = scroll.documentView else { return false }
+            let last = page.isFlipped ? page.frame.height - scroll.contentSize.height : 0
+            return abs(scroll.documentVisibleRect.minY - last) < scroll.contentSize.height / 2
+        }
+        settle { abs((mainScroll()?.documentVisibleRect.minY ?? 0) - offset) < 5 }
+        press("2", 19)
+        settle(until: nearEnd)
+        press("1", 18)
+        settle(until: nearEnd)
+        window.setFrame(NSRect(origin: .zero, size: WindowLayout.minimum), display: true)
+        settle(until: nearEnd)
+        window.setFrame(NSRect(origin: .zero, size: WindowLayout.initial), display: true)
+        settle(until: nearEnd)
+        precondition(!UserDefaults.standard.bool(forKey: LibraryView.listKey))
         press("f", 3)
         settle { window.firstResponder is NSTextView }
         precondition((window.firstResponder as? NSTextView)?.string == "입구")

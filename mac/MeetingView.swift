@@ -17,6 +17,7 @@ struct MeetingView: View {
     @ViewState private var searching = false
     @ViewState private var folded = false
     @ViewState private var hoveredSpeaker: String?
+    @ViewState private var hoveredLine: Int?
     @FocusState private var searchFocused: Bool
     @ViewState private var query = ""
     @ViewState private var find = TranscriptFind()
@@ -31,7 +32,7 @@ struct MeetingView: View {
             if session.meeting.rows.isEmpty {
                 Welcome(session: session).transition(.opacity)
             } else {
-                Flock(session: session, selected: target, matches: find.matches, folded: folded, hovered: $hoveredSpeaker,
+                Flock(session: session, selected: target, pointed: hoveredLine, matches: find.matches, folded: folded, hovered: $hoveredSpeaker,
                       rename: { editing = EditorChoice(uid: $0) }, jump: jump)
                     .zIndex(0.5).transition(.opacity.combined(with: .offset(y: -8)))
                 if searching {
@@ -78,6 +79,7 @@ struct MeetingView: View {
         }
         .onChange(of: session.meeting) { _, meeting in
             if let target, !meeting.rows.indices.contains(target) { self.target = nil }
+            if let hoveredLine, !meeting.rows.indices.contains(hoveredLine) { self.hoveredLine = nil }
             if let hoveredSpeaker, !meeting.participants.contains(hoveredSpeaker) { self.hoveredSpeaker = nil }
             guard searching else { return }
             if meeting.rows.isEmpty { return closeSearch() }
@@ -91,6 +93,7 @@ struct MeetingView: View {
                 closeSearch()
                 folded = false
                 hoveredSpeaker = nil
+                hoveredLine = nil
                 follow = true
             }
         }
@@ -214,13 +217,18 @@ struct MeetingView: View {
                                    correct: session.phase == .finished ? {
                                        editing = EditorChoice(uid: row.speaker, index: index, speech: row)
                                    } : nil)
+                            .onHover { over in
+                                if over { hoveredLine = index }
+                                else if hoveredLine == index { hoveredLine = nil }
+                            }
+                            .onDisappear { if hoveredLine == index { hoveredLine = nil } }
                             .id(index)
                     }
                     Color.clear.frame(height: 20).id("latest")
-                }.frame(maxWidth: 880).padding(.horizontal, layout.narrow ? 12 : 32).padding(.top, 4).frame(maxWidth: .infinity)
+                }.frame(maxWidth: 888).padding(.horizontal, layout.narrow ? 12 : 32).padding(.top, 5).frame(maxWidth: .infinity)
             }
             // Lines leave under the timeline and the dock without a hard edge.
-            .overlay(alignment: .top) { edge(.top, 12) }
+            .overlay(alignment: .top) { edge(.top, 8) }
             .overlay(alignment: .bottom) { edge(.bottom, 20) }
             .onChange(of: folded) { _, _ in
                 if session.phase == .live && follow { proxy.scrollTo("latest", anchor: .bottom) }

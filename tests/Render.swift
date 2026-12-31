@@ -11,7 +11,8 @@ private final class SnapshotWindow: MeetingWindow {
 
 @main enum Render {
     @MainActor static func snapshot<T: View>(_ root: T, _ name: String, _ size: NSSize,
-                                            dark: Bool = false, contrast: Bool = false, folded: Bool = false, search: String? = nil) throws {
+                                            dark: Bool = false, contrast: Bool = false, folded: Bool = false,
+                                            search: String? = nil, watched: Bool = false) throws {
         let name = Language.korean ? name : name + "-en"
         let requested = CommandLine.arguments.dropFirst()
         guard requested.isEmpty || requested.contains(name) else { return }
@@ -24,6 +25,7 @@ private final class SnapshotWindow: MeetingWindow {
         let window = (root as? MainView).map { SnapshotWindow(session: $0.session, size: size) }
         if let window {
             window.appearance = NSAppearance(named: style)
+            window.presence.watched = watched
             if contrast, let main = root as? MainView {
                 // A window appearance alone does not simulate the system-wide
                 // accessibility preferences read by the SwiftUI environment.
@@ -78,6 +80,9 @@ private final class SnapshotWindow: MeetingWindow {
 
     @MainActor static func main() throws {
         Sky.fixedHour = 11
+        let listPreference = UserDefaults.standard.object(forKey: LibraryView.listKey)
+        defer { UserDefaults.standard.set(listPreference, forKey: LibraryView.listKey) }
+        UserDefaults.standard.set(false, forKey: LibraryView.listKey)
         for korean in [true, false] {
             Language.korean = korean
             try screens()
@@ -159,6 +164,12 @@ private final class SnapshotWindow: MeetingWindow {
         session.liveText = .running
         session.notice = ""
         try snapshot(MainView(session: session), "listening", split)
+        session.clock.meter = (1...34).map { abs(sin(Double($0) * 0.75)) * 0.7 }
+        session.elapsed = 2640
+        try snapshot(MainView(session: session), "listening-active", standard, watched: true)
+        try snapshot(MainView(session: session), "listening-active-split", split, dark: true, watched: true)
+        session.clock.meter = Clock.silence
+        session.elapsed = 0
         session.meeting.rows = [Speech(start: 1050, end: 2800, speaker: "unknown", text: L("잘 들리시나요?", "Can you hear me?"))]
         try snapshot(MainView(session: session), "unidentified", split)
         session.meeting = Meeting()
@@ -168,6 +179,7 @@ private final class SnapshotWindow: MeetingWindow {
         session.phase = .idle
         try snapshot(MainView(session: session), "idle", standard)
         try snapshot(MainView(session: session), "idle-split", split)
+        try snapshot(MainView(session: session), "idle-tall", NSSize(width: 600, height: 980))
         try snapshot(MainView(session: session), "idle-wide", NSSize(width: 1440, height: 900))
         try snapshot(MainView(session: session), "idle-dark", standard, dark: true)
         try snapshot(MainView(session: session), "idle-contrast", standard, contrast: true)
@@ -189,6 +201,7 @@ private final class SnapshotWindow: MeetingWindow {
         session.permissionMissing = true
         try snapshot(MainView(session: session), "idle-error", minimum)
         try snapshot(MainView(session: session), "error-split", split)
+        try snapshot(MainView(session: session), "error-dark-split", split, dark: true)
         session.error = ""
         session.permissionMissing = false
         try snapshot(AppMark(size: 256), "mark", NSSize(width: 300, height: 300))
@@ -302,6 +315,11 @@ private final class SnapshotWindow: MeetingWindow {
         archive.showLibrary()
         settle()
         try snapshot(MainView(session: archive), "library", standard)
+        try snapshot(MainView(session: archive), "library-narrowest-grid", NSSize(width: 790, height: 540))
+        try snapshot(MainView(session: archive), "library-gallery-contrast", standard, contrast: true)
+        UserDefaults.standard.set(true, forKey: LibraryView.listKey)
+        try snapshot(MainView(session: archive), "library-list", standard)
+        UserDefaults.standard.set(false, forKey: LibraryView.listKey)
         try snapshot(MainView(session: archive), "library-filtered", standard, search: L("입구", "entrance"))
         try snapshot(MainView(session: archive), "library-not-found", split, search: L("박물관", "museum"))
         try snapshot(MainView(session: archive), "library-dark", standard, dark: true)
